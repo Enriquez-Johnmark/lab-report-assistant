@@ -12,3 +12,8 @@ export const reportKeys = {
 export const activityKeys = {
   list: (actor: string, action: string) => ["activity", actor, action] as const,
 }
+
+export const demoKeys = {
+  info: () => ["demo"] as const,
+  patientLink: (id: string) => ["demo", "patient-link", id] as const,
+}

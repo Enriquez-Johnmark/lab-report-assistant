@@ -12,15 +12,42 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { Skeleton } from "@/components/ui/skeleton"
 import { CenteredLayout } from "@/components/centered-layout"
+import { DemoLogin } from "@/features/demo/demo-login"
+import { useDemo } from "@/features/demo/queries"
 
 const schema = z.object({
   email: z.email("Enter your email address."),
 })
 
+/** The login page: in demo mode the demo's one-click logins (L2),
+ *  otherwise an emailed link. */
+export function LoginPage() {
+  const demo = useDemo()
+  if (demo.isPending) {
+    return (
+      <CenteredLayout>
+        <Skeleton className="h-72 w-full" />
+      </CenteredLayout>
+    )
+  }
+  if (demo.data) {
+    return (
+      <CenteredLayout>
+        <DemoLogin
+          people={demo.data.people}
+          fresh={new URLSearchParams(location.search).has("fresh")}
+        />
+      </CenteredLayout>
+    )
+  }
+  return <EmailLogin />
+}
+
 /** F1: asking for a login link. The answer is the same whether or not
  *  the address has an account. */
-export function LoginPage() {
+function EmailLogin() {
   const form = useForm<LoginRequest>({
     resolver: zodResolver(schema),
     defaultValues: { email: "" },
