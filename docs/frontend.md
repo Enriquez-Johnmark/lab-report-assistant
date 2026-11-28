@@ -8,21 +8,20 @@ Status: `web/` created in M3 (2026-11-10) as a copy of Balanse's web shell, whic
 - **shadcn command line:** `pnpm dlx shadcn@4.22.1 … -c web`, the same pinned version as Kompleto.
 - **Browser tests** (`pnpm e2e`) run against a server with one clinic, its administrator and a physician; CI sets them up.
 
-## The look (M7, 2026-11-11)
+## The look (redesign, 2026-11-28)
 
-A lab's printed report sheet, read under clinic light: calm, ruled and exact. Its values live in `web/src/styles/globals.css`; components never set colours of their own. The patient's page (`src/web/patient.rs`) and the PDF follow the same rules.
+The phlebotomy tray: specimen tubes colour-coded by their caps, and the lab's range printed beside every value. It replaces M7's teal-and-warm-grey report sheet, at the owner's request that each product have its own look; the method was Impeccable's playbooks (`docs/decisions.md`, 2026-11-28). The pages are an Operate surface: the world gives type, palette, density and one signature move; navigation and controls stay standard shadcn components. Values live in `web/src/styles/globals.css`; components never set colours of their own. The patient's page (`src/web/patient.rs`) follows the same rules; the PDF keeps its built-in Helvetica and its own layout.
 
-- **One accent:** a deep clinical teal, spent only on the primary action and the current place (the navigation's underline, the dot of "Ready to review"). Never on every row.
-- **One grey family:** warm greys, for the paper ground, the ink, rules and quiet text. Light only; there is no dark theme.
-- **Meaning colours:** amber only for a value outside the lab's range; red for what failed (a blocked draft, a notice not sent); green for a notice sent or opened. Each always comes with words, never colour alone.
-- **Type:** IBM Plex Sans (OFL, bundled from `@fontsource-variable/ibm-plex-sans`). Table headings are small, spaced capitals, as on a lab report. Every value uses tabular figures.
-- **One corner rule:** controls 6px, panels 8px, status pills fully round. The larger radius steps collapse onto the panel radius.
-- **Hierarchy by space and rules, not boxes:**
-  - a page has one white sheet for its main work (the queue, a report), with its actions in the sheet's footer;
-  - everything else is a plain section under a rule (`components/section.tsx`);
-  - no card inside a card.
-- **Status in words:** a small dot plus words (`components/status.tsx`), not a coloured pill on every row.
-- **The frame:** a letterhead across the top (the product, then the clinic and who is logged in) with the places beneath it. No sidebar.
+- **Type:** Atkinson Hyperlegible Next, made for low-vision readers, for everything; Atkinson Hyperlegible Mono only for a result's value (bundled from `@fontsource-variable/atkinson-hyperlegible-next` and `-mono`, OFL; the patient's page uses copies in `web/public/fonts/`, `OFL.txt` beside them). A fixed scale about 1.15 apart (13, 15, 16, 18, 21, 24px); dense text is 15px. Headings and table headings in sentence case, never spaced capitals. Every table uses tabular figures.
+- **The frame:** a near-black ink band across the top (the product and its tube-tray mark, then the clinic and who is logged in, the places beneath with a white underline on the current one). The login pages are a white card on the same ink. The page itself is pure white; the tray (a pale cool grey) is the second layer, for table heads and action bars.
+- **Primary actions** are ink. The focus ring is a clear blue; on the ink band it is white.
+- **Tube caps:** each kind of lab panel keeps one cap colour everywhere it is named, as a small tube beside its name (`components/panel-cap.tsx`, `lib/panels.ts`): grey for the hormone and metabolic screen, green for the basic metabolic panel, gold for lipids, lavender for HbA1c and thyroid, light blue for hormones. A panel with no colour gets an empty cap. The name is always there, so colour is never the only signal.
+- **Meaning colours:** amber only for a value outside the lab's range (the value in bold deep amber, its mark, its flag); red only for what failed (a blocked draft, a notice not sent); green for sent, opened and approved. A caution about wording is an outlined band, not amber. Each always comes with words.
+- **The signature move, the range bar** (`components/range-bar.tsx`): every result drawn on a track, the lab's range as a band, the value as a round mark, amber when the lab flags it outside. The API places it (`src/range_bar.rs`, `ResultRow.bar`), so the page only draws; it is hidden from screen readers because the value, the range and the flag say the same in words. It appears on the review page and the patient's report.
+- **One corner rule:** controls 4px, sheets 6px; caps, bars, marks and flags fully round, like the tubes.
+- **Hierarchy by space and rules, not boxes:** one sheet for a page's main work with its actions in a tray-tinted footer; everything else a plain section under a rule (`components/section.tsx`); no card inside a card.
+- **Status in words:** a small dot plus words (`components/status.tsx`).
+- **Browser surfaces:** a lavender-tinted text selection, a blue caret, ink checkboxes, quiet scrollbars; motion only for state, 150ms, and none under `prefers-reduced-motion`. Light only; there is no dark theme.
 
 Before writing or reviewing React, read the skills in `.claude/skills/`:
 

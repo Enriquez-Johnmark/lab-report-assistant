@@ -25,3 +25,7 @@ Every decision the owner made, dated.
   - Tests use a fake FHIR server inside the tests, CI runs HAPI FHIR v8.4.0-1, and nothing is uploaded to public test servers.
   - There is no FHIR server login yet; SMART Backend Services is the next step.
   - Left out on purpose: patient replies and scheduling (they belong to Care Reminders and Care Message Assistant), other languages, a mobile app and payments.
+
+## 2026-11-28
+
+- **Each product gets its own look,** at the owner's request ("all of our projects and products are the same UI, make it different UI"); method: Impeccable's playbooks, followed by hand. Lab Report Assistant's is the phlebotomy tray: Atkinson Hyperlegible Next (and its Mono for values), a near-black ink frame on a pure white page, each lab panel in one tube-cap colour, amber and red only for out-of-range values and failures, and every result on a reference-range bar on the review page and the patient's report (`docs/frontend.md`). Pages, copy, behaviour and tests are unchanged; the PDF keeps its own layout.
