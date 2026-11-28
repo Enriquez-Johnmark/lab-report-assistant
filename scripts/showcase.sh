@@ -12,7 +12,12 @@ export DATABASE_URL="postgres://lab_reports:lab_reports@localhost:5432/$db"
 export MASTER_KEY="${MASTER_KEY:-0000000000000000000000000000000000000000000000000000000000000001}"
 bin=target/debug/lab-report-assistant
 SQLX_OFFLINE=true cargo build --quiet
-psql_admin() { docker compose exec -T postgres psql -q -U lab_reports -d postgres -c "$1"; }
+# psql on this computer when there is one (the Postgres may be shared), else
+# the one inside this project's container.
+psql_admin() {
+    if command -v psql >/dev/null; then psql -q "postgres://lab_reports:lab_reports@localhost:5432/postgres" -c "$1"
+    else docker compose exec -T postgres psql -q -U lab_reports -d postgres -c "$1"; fi
+}
 psql_admin "drop database if exists $db"
 psql_admin "create database $db"
 $bin migrate >/dev/null
@@ -33,7 +38,7 @@ $bin load-made-up --url "$fhir" >/dev/null
 reports=$(curl -sf "$fhir/DiagnosticReport?category=LAB&_summary=count" | grep -o '"total" *: *[0-9]*' | grep -o '[0-9]*$')
 [ "$reports" = 30 ] || { echo "$fhir holds $reports lab reports, not the 30 made-up ones: stop it and run again" >&2; exit 1; }
 $bin clinic set-fhir-server --clinic "$clinic" --url "$fhir" >/dev/null
-curl -s -X DELETE http://127.0.0.1:8025/api/v1/messages >/dev/null
+curl -s -X DELETE "${MAILPIT_URL:-http://localhost:8025}/api/v1/messages" >/dev/null
 
 BIND_ADDR=127.0.0.1:3002 WEB_DIR=web/dist $bin serve --recorded >target/showcase-server.log 2>&1 &
 server=$!
