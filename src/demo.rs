@@ -22,6 +22,7 @@ use crate::engine::mail::Email;
 use crate::engine::outbox::NoExtraChecks;
 use crate::fhir_server::{FhirServers, ServerAddress};
 use crate::lab_reports::{ClinicId, ImportError, LabReports};
+use crate::model::Recorded;
 use crate::review::{ReviewError, Reviews};
 
 /// Who does a reset, in the audit log.
@@ -53,6 +54,45 @@ impl Default for Settings {
             fhir_server: None,
             cooldown: Duration::minutes(10),
         }
+    }
+}
+
+/// The demo's daily limit on live model drafts (L5), and the recordings a
+/// draft comes from past it.
+pub struct DailyLimit {
+    drafts: i32,
+    recorded: Recorded,
+}
+
+impl DailyLimit {
+    /// At most `drafts` live drafts a day; past that, `recorded`'s answers.
+    pub fn new(drafts: i32, recorded: Recorded) -> Self {
+        Self { drafts, recorded }
+    }
+
+    /// The recordings a draft comes from past the limit.
+    pub fn recorded(&self) -> &Recorded {
+        &self.recorded
+    }
+
+    /// Counts one live draft on the Clock's day (UTC), if the day's limit
+    /// allows it. Taken before the call, in one statement, so parallel
+    /// drafts can't pass the limit together; a call that fails still counts.
+    pub async fn take(&self, pool: &PgPool, now: OffsetDateTime) -> Result<bool, sqlx::Error> {
+        if self.drafts <= 0 {
+            return Ok(false);
+        }
+        let taken = sqlx::query_scalar!(
+            "insert into demo_live_drafts (day, drafts) values ($1, 1)
+             on conflict (day) do update set drafts = demo_live_drafts.drafts + 1
+             where demo_live_drafts.drafts < $2
+             returning drafts",
+            now.to_offset(UtcOffset::UTC).date(),
+            self.drafts,
+        )
+        .fetch_optional(pool)
+        .await?;
+        Ok(taken.is_some())
     }
 }
 

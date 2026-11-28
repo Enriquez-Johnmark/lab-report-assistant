@@ -424,6 +424,7 @@ impl Reviews {
             explanations: text,
             failures,
             warnings: warnings.clone(),
+            past_demo_limit: false,
         };
         let blocked = !draft.failures.is_empty();
         let mut tx = self.pool.begin().await?;

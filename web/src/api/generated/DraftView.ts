@@ -40,4 +40,8 @@ rejected: boolean,
 /**
  * The fingerprint of its exact text, which an approval names (C3).
  */
-content_hash: string, };
+content_hash: string, 
+/**
+ * Why it isn't a live draft, when the demo's daily limit was reached (L5).
+ */
+limit_notice: string | null, };

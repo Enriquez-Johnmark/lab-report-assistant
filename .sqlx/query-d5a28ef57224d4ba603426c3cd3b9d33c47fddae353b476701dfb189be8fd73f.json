@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into drafts\n             (id, tenant_id, lab_report_id, attempt, source, model, explanations, failures, blocked, warnings,\n              created_at, past_demo_limit)\n         values ($1, $2, $3,\n                 (select coalesce(max(attempt), 0) + 1 from drafts where tenant_id = $2 and lab_report_id = $3),\n                 $4, $5, $6, $7, $8, $9, $10, $11)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Bool",
+        "Jsonb",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d5a28ef57224d4ba603426c3cd3b9d33c47fddae353b476701dfb189be8fd73f"
+}

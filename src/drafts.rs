@@ -10,6 +10,7 @@ use sqlx::PgPool;
 use time::Duration;
 
 use crate::checks::{Check, Failure, check_draft};
+use crate::demo::DailyLimit;
 use crate::drafting::{Explanation, parse_answer, request, template_draft};
 use crate::engine::audit::SYSTEM;
 use crate::engine::clock::Clock;
@@ -76,6 +77,9 @@ pub struct StoredDraft {
     pub warnings: Vec<String>,
     /// Whether the physician rejected it and a new draft is being written.
     pub rejected: bool,
+    /// Whether it was made past the demo's daily limit on live drafts, from
+    /// a recording or the template (L5).
+    pub past_demo_limit: bool,
 }
 
 /// Drafting errors.
@@ -125,7 +129,7 @@ impl Drafts {
     /// The lab report's latest draft, if it has one.
     pub async fn latest(&self, clinic: ClinicId, report: LabReportId) -> Result<Option<StoredDraft>, DraftError> {
         let Some(row) = sqlx::query!(
-            "select id, attempt, source, explanations, failures, blocked, warnings, rejected_at from drafts
+            "select id, attempt, source, explanations, failures, blocked, warnings, rejected_at, past_demo_limit from drafts
              where tenant_id = $1 and lab_report_id = $2 order by attempt desc limit 1",
             clinic.as_uuid(),
             report.as_uuid(),
@@ -144,6 +148,7 @@ impl Drafts {
             blocked: row.blocked,
             warnings: serde_json::from_value(row.warnings)?,
             rejected: row.rejected_at.is_some(),
+            past_demo_limit: row.past_demo_limit,
         }))
     }
 }
@@ -155,6 +160,7 @@ pub struct Drafter<M> {
     reports: LabReports,
     model: Option<M>,
     fallback: bool,
+    limit: Option<DailyLimit>,
 }
 
 impl<M: LanguageModel> Drafter<M> {
@@ -167,7 +173,16 @@ impl<M: LanguageModel> Drafter<M> {
             reports,
             model,
             fallback: true,
+            limit: None,
         }
+    }
+
+    /// Live model drafts within the demo's daily limit (L5); past it, a
+    /// draft is the recorded answer where one exists, else the template.
+    #[must_use]
+    pub fn with_daily_limit(mut self, limit: DailyLimit) -> Self {
+        self.limit = Some(limit);
+        self
     }
 
     /// Whether the template may stand in when the model doesn't answer on a
@@ -203,9 +218,24 @@ impl<M: LanguageModel> Drafter<M> {
         }
         let lab_report = self.reports.get(clinic, report).await?;
         let results = &lab_report.results;
-        let (source, model, explanations, failures) = match &self.model {
-            None => (Source::Template, None, template_draft(results), Vec::new()),
-            Some(model) => {
+        let past_limit = match (&self.model, &self.limit) {
+            (Some(_), Some(limit)) => !limit.take(&self.pool, self.clock.now()).await?,
+            _ => false,
+        };
+        let (source, model, explanations, failures) = match (&self.model, &self.limit) {
+            // Nothing was paid for, so nothing goes in the cost log.
+            (_, Some(limit)) if past_limit => match limit.recorded().complete(&request(results)).await {
+                Ok(reply) => match parse_answer(&reply.text) {
+                    Ok(explanations) => {
+                        let failures = check_draft(&explanations, results);
+                        (Source::Model, Some(reply.model), explanations, failures)
+                    }
+                    Err(_) => (Source::Template, None, template_draft(results), Vec::new()),
+                },
+                Err(_) => (Source::Template, None, template_draft(results), Vec::new()),
+            },
+            (None, _) => (Source::Template, None, template_draft(results), Vec::new()),
+            (Some(model), _) => {
                 let reply = model.complete(&request(results)).await;
                 let (outcome, usage, request_id) = match &reply {
                     Ok(reply) => (
@@ -266,6 +296,7 @@ impl<M: LanguageModel> Drafter<M> {
             explanations,
             failures,
             warnings: Vec::new(),
+            past_demo_limit: past_limit,
         };
         let mut tx = self.pool.begin().await?;
         let id = store(
@@ -295,6 +326,8 @@ pub(crate) struct NewDraft {
     pub failures: Vec<Failure>,
     /// Warnings that don't block it.
     pub warnings: Vec<String>,
+    /// Made past the demo's daily limit on live drafts (L5).
+    pub past_demo_limit: bool,
 }
 
 /// The fingerprint of a draft's exact text, which an approval names (C3).
@@ -318,10 +351,11 @@ pub(crate) async fn store(
     let blocked = !draft.failures.is_empty();
     sqlx::query!(
         "insert into drafts
-             (id, tenant_id, lab_report_id, attempt, source, model, explanations, failures, blocked, warnings, created_at)
+             (id, tenant_id, lab_report_id, attempt, source, model, explanations, failures, blocked, warnings,
+              created_at, past_demo_limit)
          values ($1, $2, $3,
                  (select coalesce(max(attempt), 0) + 1 from drafts where tenant_id = $2 and lab_report_id = $3),
-                 $4, $5, $6, $7, $8, $9, $10)",
+                 $4, $5, $6, $7, $8, $9, $10, $11)",
         id.as_uuid(),
         clinic.as_uuid(),
         report.as_uuid(),
@@ -332,6 +366,7 @@ pub(crate) async fn store(
         blocked,
         json!(draft.warnings),
         now,
+        draft.past_demo_limit,
     )
     .execute(&mut *tx)
     .await?;

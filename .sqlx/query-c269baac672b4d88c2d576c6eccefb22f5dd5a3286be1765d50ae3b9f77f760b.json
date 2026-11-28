@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, attempt, source, explanations, failures, blocked, warnings, rejected_at from drafts\n             where tenant_id = $1 and lab_report_id = $2 order by attempt desc limit 1",
+  "query": "select id, attempt, source, explanations, failures, blocked, warnings, rejected_at, past_demo_limit from drafts\n             where tenant_id = $1 and lab_report_id = $2 order by attempt desc limit 1",
   "describe": {
     "columns": [
       {
@@ -90,6 +90,17 @@
             "name": "rejected_at"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "past_demo_limit",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "drafts",
+            "name": "past_demo_limit"
+          }
+        }
       }
     ],
     "parameters": {
@@ -106,8 +117,9 @@
       false,
       false,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "9dbb16c825e63a559a4a942c4d992bd2241adc808e3e667260b2764cac04326e"
+  "hash": "c269baac672b4d88c2d576c6eccefb22f5dd5a3286be1765d50ae3b9f77f760b"
 }

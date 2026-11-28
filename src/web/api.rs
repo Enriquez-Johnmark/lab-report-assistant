@@ -426,6 +426,8 @@ pub struct DraftView {
     pub rejected: bool,
     /// The fingerprint of its exact text, which an approval names (C3).
     pub content_hash: String,
+    /// Why it isn't a live draft, when the demo's daily limit was reached (L5).
+    pub limit_notice: Option<String>,
 }
 
 /// A lab report, for review.
@@ -481,6 +483,7 @@ async fn detail(
         })
         .collect::<Vec<_>>();
     let draft = draft.map(|draft| DraftView {
+        limit_notice: limit_notice(&draft),
         id: draft.id.to_string(),
         attempt: draft.attempt,
         source: match draft.source {
@@ -512,6 +515,19 @@ async fn detail(
         new_drafts_left: (MAX_MODEL_DRAFTS - model_drafts).max(0),
         approved_at: approval.map(|a| time_text(a.approved_at)),
     }))
+}
+
+/// What the review page says of a draft made past the demo's daily limit
+/// on live drafts (L5).
+fn limit_notice(draft: &crate::drafts::StoredDraft) -> Option<String> {
+    let from = match draft.source {
+        _ if !draft.past_demo_limit => return None,
+        Source::Model => "Claude's recorded draft of this report, not a live one",
+        Source::Template | Source::Physician => "from the template",
+    };
+    Some(format!(
+        "Today's demo limit for live AI drafts is reached; this draft is {from}."
+    ))
 }
 
 /// One audit entry.
