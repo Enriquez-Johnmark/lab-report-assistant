@@ -184,3 +184,50 @@ async fn l3_an_approved_reports_patient_page_opens_from_the_physicians_pages_in_
     );
     assert_eq!(call(&app, "GET", &link_of(&approved), None, None).await.status, 401);
 }
+
+#[sqlx::test(migrator = "lab_report_assistant::MIGRATOR")]
+async fn l7_the_reset_button_refuses_within_the_cooldown_and_otherwise_gives_a_fresh_demo(pool: PgPool) {
+    let clock = clock();
+    let (app, _) = demo_app(&pool, clock.clone()).await;
+    let entered = call(
+        &app,
+        "POST",
+        "/api/demo/enter",
+        Some(json!({ "person": "physician" })),
+        None,
+    )
+    .await;
+    let old = entered.cookie.unwrap();
+    let first = call(&app, "GET", "/api/me", None, Some(&old)).await.body;
+
+    clock.advance(time::Duration::minutes(4));
+    let refused = call(&app, "POST", "/api/demo/reset", None, Some(&old)).await;
+    assert_eq!(refused.status, 429);
+    assert_eq!(
+        refused.body["message"],
+        "The demo was reset less than 10 minutes ago. The next reset is possible in 6 minutes."
+    );
+
+    clock.advance(time::Duration::minutes(6));
+    let reset = call(&app, "POST", "/api/demo/reset", None, Some(&old)).await;
+    assert_eq!(reset.status, 200);
+    // The visitor's cookie is cleared, so they enter the fresh demo.
+    assert_eq!(reset.cookie.as_deref(), Some("lab_session="));
+    let entered = call(
+        &app,
+        "POST",
+        "/api/demo/enter",
+        Some(json!({ "person": "physician" })),
+        None,
+    )
+    .await;
+    let fresh = call(&app, "GET", "/api/me", None, entered.cookie.as_deref()).await;
+    assert_eq!(fresh.status, 200);
+    assert_ne!(
+        call(&app, "GET", "/api/lab-reports", None, entered.cookie.as_deref())
+            .await
+            .body[0]["id"],
+        call(&app, "GET", "/api/lab-reports", None, Some(&old)).await.body[0]["id"],
+        "a new clinic's reports (first: {first})"
+    );
+}

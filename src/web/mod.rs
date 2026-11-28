@@ -57,6 +57,8 @@ pub struct AppState {
     secure_cookies: bool,
     /// Wakes the outbox sender so a login email goes out at once.
     wake_sender: Arc<Notify>,
+    /// Wakes the drafting worker, so a reset demo's reports are drafted at once.
+    wake_drafter: Arc<Notify>,
     /// The built React app (`WEB_DIR`), when served by this server.
     web_dir: Option<Arc<std::path::PathBuf>>,
     /// The public demo, in demo mode only (M12).
@@ -79,6 +81,7 @@ impl AppState {
             delivery: None,
             secure_cookies: base_url.starts_with("https://"),
             wake_sender: Arc::new(Notify::new()),
+            wake_drafter: Arc::new(Notify::new()),
             web_dir: None,
             demo: None,
             pool,
@@ -96,6 +99,11 @@ impl AppState {
         self.reviews = self.reviews.clone().with_delivery(delivery.clone());
         self.delivery = Some(delivery);
         self
+    }
+
+    /// Notified whenever new lab reports wait to be drafted now.
+    pub fn drafter_wake_up(&self) -> Arc<Notify> {
+        self.wake_drafter.clone()
     }
 
     /// Serves the built React app from `dir` (`web/dist`).

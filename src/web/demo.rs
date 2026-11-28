@@ -8,14 +8,16 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
+use super::SESSION_COOKIE;
 use super::api::{ApiError, ApiJson, ApiMember, ReportPath};
 use super::{AppState, session_cookie_header};
-use crate::demo::{Demo, DemoPerson, PHYSICIAN_NAME};
+use crate::demo::{Demo, DemoError, DemoPerson, PHYSICIAN_NAME};
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/demo", get(people))
         .route("/api/demo/enter", post(enter))
+        .route("/api/demo/reset", post(reset))
         .route("/api/demo/lab-reports/{id}/patient-link", get(patient_link))
 }
 
@@ -94,6 +96,21 @@ async fn enter(State(state): State<AppState>, ApiJson(request): ApiJson<EnterReq
     };
     let cookie = session_cookie_header(&state, &secret);
     Ok(([(header::SET_COOKIE, cookie)], Json(serde_json::json!({}))).into_response())
+}
+
+/// L6, L7: a fresh demo clinic, unless the last reset was within the
+/// cooldown; the visitor's cookie is cleared, so they enter the new one.
+async fn reset(State(state): State<AppState>) -> Result<Response, ApiError> {
+    match demo(&state)?.reset().await {
+        Ok(_) => {
+            // The 30 new reports are drafted now rather than at the next round.
+            state.wake_drafter.notify_one();
+            let cookie = format!("{SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+            Ok(([(header::SET_COOKIE, cookie)], Json(serde_json::json!({}))).into_response())
+        }
+        Err(err @ DemoError::TooSoon { .. }) => Err(ApiError::Refused(StatusCode::TOO_MANY_REQUESTS, err.to_string())),
+        Err(err) => Err(ApiError::internal(err)),
+    }
 }
 
 /// The patient's link to an approved report.
