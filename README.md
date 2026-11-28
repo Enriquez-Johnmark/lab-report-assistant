@@ -25,7 +25,7 @@ An AI assistant that turns a patient's lab results into a plain-language report 
 
 ### Version 2
 
-- **M7:** a calmer, clinical look, redone on 2026-11-28 as "the phlebotomy tray": an ink header, a white page, Atkinson Hyperlegible Next (made for low-vision readers), each lab panel marked with its specimen tube's cap colour, and every result drawn on its reference-range bar. Amber only for a value outside the lab's range, red only for a failed check. The patient's page reads like a letter from the clinic ([the UI audit](docs/ui-audit.md), [the frontend guide](docs/frontend.md)).
+- **M7:** a calmer, clinical look, redone on 2026-11-28 as "the phlebotomy tray": a deep teal header, a white page, Atkinson Hyperlegible Next (made for low-vision readers), each lab panel marked with its specimen tube's cap colour, and every result drawn on its reference-range bar. Amber only for a value outside the lab's range, red only for a failed check. The patient's page reads like a letter from the clinic ([the UI audit](docs/ui-audit.md), [the frontend guide](docs/frontend.md)).
 - **M8:** fetching lab reports from the clinic's FHIR server, tested against a real HAPI FHIR server in CI ([below](#where-the-data-comes-from)).
 - **M9:** several clinics on one server, each seeing only its own reports, Sent list and activity, and fetching only from its own FHIR server.
 - **M10:** the approved report as a PDF, for the patient and the physician ([a sample](docs/showcase/lab-report.pdf)).
