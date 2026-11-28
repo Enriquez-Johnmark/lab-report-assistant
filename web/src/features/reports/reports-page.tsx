@@ -32,6 +32,7 @@ import {
 import { formatDateTime } from "@/lib/dates"
 import { sentStatuses, statusLabel } from "@/lib/labels"
 import { DemoHint } from "@/features/demo/demo-hint"
+import { useDemo } from "@/features/demo/queries"
 import { useFetchControl } from "@/features/reports/fetch-from-server"
 import { useLoadDemoData, useReports } from "@/features/reports/queries"
 
@@ -105,6 +106,7 @@ export function ReportsPage() {
   )
   const me = useMe()
   const demo = useLoadDemoData()
+  const demoMode = useDemo()
   const isAdmin = me.data?.role === "administrator"
   const fetchControl = useFetchControl(isAdmin && !isSentView ? me.data?.fhir_server : null)
   const loadDemo = (
@@ -131,7 +133,9 @@ export function ReportsPage() {
         }
       >
         {fetchControl.button}
-        {reports.data?.length && isAdmin && !isSentView ? loadDemo : null}
+        {/* In demo mode the reports come from its FHIR server and a reset
+            gives fresh ones, so loading the made-up files adds nothing. */}
+        {reports.data?.length && isAdmin && !isSentView && demoMode.data === null ? loadDemo : null}
       </PageHeader>
       {fetchControl.result}
       {demo.isError ? <SaveError error={demo.error} /> : null}

@@ -64,6 +64,25 @@ describe("ReportsPage", () => {
     expect(screen.getByText(/Nothing reaches the patient until you approve it/)).toBeVisible()
   })
 
+  it("leaves loading the made-up data out of the demo, where the reports come from its FHIR server", async () => {
+    const administrator = {
+      ...physician,
+      role: "administrator",
+      name: null,
+      fhir_server: "http://localhost:8090/fhir",
+    }
+    show({ "/api/demo": demo, "/api/me": administrator })
+    expect(await screen.findByRole("button", { name: "Fetch new lab reports" })).toBeVisible()
+    await screen.findByRole("link", { name: "Iris Dizon (made up)" })
+    expect(screen.queryByRole("button", { name: "Load the demo data" })).toBeNull()
+  })
+
+  it("offers loading the made-up data outside demo mode", async () => {
+    const administrator = { ...physician, role: "administrator", name: null }
+    show({ "/api/me": administrator })
+    expect(await screen.findByRole("button", { name: "Load the demo data" })).toBeVisible()
+  })
+
   it("says nothing of the sort outside demo mode", async () => {
     show({})
     await screen.findByRole("link", { name: "Iris Dizon (made up)" })
