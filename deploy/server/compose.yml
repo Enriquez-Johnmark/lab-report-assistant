@@ -1,0 +1,122 @@
+# The four public demos on one server (Linode 8 GB), reached only through a
+# Cloudflare Tunnel: no port is published to the internet.
+#
+#   lab-reports.johnmark.tech   -> http://lab-reports:3000
+#   care-messages.johnmark.tech -> http://care-messages:3000
+#   reminders.johnmark.tech     -> http://reminders:3000
+#   audit.johnmark.tech         -> http://audit:3000
+#
+# Each app shares a network with its own FHIR server (the apps accept a FHIR
+# server only on this machine), so the four made-up clinics never mix. The
+# container named after each subdomain runs that FHIR server; the app joins it.
+# Settings and secrets: .env next to this file (see .env.example).
+
+x-fhir: &fhir
+  image: hapiproject/hapi:v8.4.0-1
+  restart: unless-stopped
+  environment:
+    JAVA_TOOL_OPTIONS: -Xmx768m
+  mem_limit: 1g
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Read once by postgres-init.sh, when the database is first created.
+      LAB_REPORTS_DB_PASSWORD: ${LAB_REPORTS_DB_PASSWORD}
+      CARE_MESSAGES_DB_PASSWORD: ${CARE_MESSAGES_DB_PASSWORD}
+      REMINDERS_DB_PASSWORD: ${REMINDERS_DB_PASSWORD}
+      RECORD_ACCESS_DB_PASSWORD: ${RECORD_ACCESS_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 30
+    mem_limit: 1g
+
+  # Catches every email the demos write; nothing leaves the server.
+  mailpit:
+    image: axllent/mailpit:v1.27.11
+    restart: unless-stopped
+    mem_limit: 128m
+
+  care-messages:
+    <<: *fhir
+  care-messages-app:
+    image: ghcr.io/enriquez-johnmark/care-message-assistant:main
+    restart: unless-stopped
+    network_mode: service:care-messages
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DEMO_MODE: "1"
+      DATABASE_URL: postgres://care_messages:${CARE_MESSAGES_DB_PASSWORD}@postgres:5432/care_messages
+      MAILPIT_URL: http://mailpit:8025
+      PUBLIC_BASE_URL: https://care-messages.johnmark.tech
+      OWNER_ANTHROPIC_API_KEY: ${DEMO_ANTHROPIC_API_KEY}
+    mem_limit: 512m
+
+  audit:
+    <<: *fhir
+  audit-app:
+    image: ghcr.io/enriquez-johnmark/record-access-audit:main
+    restart: unless-stopped
+    network_mode: service:audit
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DEMO_MODE: "1"
+      DATABASE_URL: postgresql://record_access:${RECORD_ACCESS_DB_PASSWORD}@postgres:5432/record_access
+      MAILPIT_URL: http://mailpit:8025
+      PUBLIC_BASE_URL: https://audit.johnmark.tech
+      OWNER_ANTHROPIC_API_KEY: ${DEMO_ANTHROPIC_API_KEY}
+    mem_limit: 512m
+
+  lab-reports:
+    <<: *fhir
+  lab-reports-app:
+    image: ghcr.io/enriquez-johnmark/lab-report-assistant:main
+    restart: unless-stopped
+    network_mode: service:lab-reports
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DEMO_MODE: "1"
+      DATABASE_URL: postgres://lab_reports:${LAB_REPORTS_DB_PASSWORD}@postgres:5432/lab_reports
+      MAILPIT_URL: http://mailpit:8025
+      PUBLIC_BASE_URL: https://lab-reports.johnmark.tech
+      MASTER_KEY: ${LAB_REPORTS_MASTER_KEY}
+      OWNER_ANTHROPIC_API_KEY: ${DEMO_ANTHROPIC_API_KEY}
+    mem_limit: 512m
+
+  reminders:
+    <<: *fhir
+  reminders-app:
+    image: ghcr.io/enriquez-johnmark/care-reminders:main
+    restart: unless-stopped
+    network_mode: service:reminders
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DEMO_MODE: "1"
+      DATABASE_URL: postgres://care_reminders:${REMINDERS_DB_PASSWORD}@postgres:5432/care_reminders
+      MAILPIT_URL: http://mailpit:8025
+      PUBLIC_BASE_URL: https://reminders.johnmark.tech
+      MASTER_KEY: ${REMINDERS_MASTER_KEY}
+      OWNER_ANTHROPIC_API_KEY: ${DEMO_ANTHROPIC_API_KEY}
+    mem_limit: 512m
+
+  cloudflared:
+    image: cloudflare/cloudflared:2025.11.1
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    mem_limit: 128m
+
+volumes:
+  pgdata:
