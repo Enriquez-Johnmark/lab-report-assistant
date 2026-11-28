@@ -109,12 +109,12 @@ export function ActivityPage() {
             <TableBody>
               {activity.data.map((entry, index) => (
                 <TableRow key={`${entry.at}-${index}`}>
-                  <TableCell className="text-muted-foreground tabular-nums">
+                  <TableCell className="min-w-32 whitespace-normal text-muted-foreground tabular-nums sm:whitespace-nowrap">
                     {formatDateTime(entry.at)}
                   </TableCell>
                   <TableCell>{actionLabel(entry.action)}</TableCell>
                   <TableCell>{entry.actor}</TableCell>
-                  <TableCell className="whitespace-normal">
+                  <TableCell className="min-w-64 whitespace-normal">
                     {entry.lab_report ? (
                       <Link
                         to={`/reports/${entry.lab_report}`}
