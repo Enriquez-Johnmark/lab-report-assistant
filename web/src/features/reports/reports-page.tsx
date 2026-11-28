@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/table"
 import { formatDateTime } from "@/lib/dates"
 import { sentStatuses, statusLabel } from "@/lib/labels"
+import { DemoHint } from "@/features/demo/demo-hint"
 import { useFetchControl } from "@/features/reports/fetch-from-server"
 import { useLoadDemoData, useReports } from "@/features/reports/queries"
 
@@ -169,6 +170,7 @@ export function ReportsPage() {
         </Empty>
       ) : (
         <>
+          {!isSentView && me.data?.role === "physician" ? <DemoHint /> : null}
           {isSentView ? null : <QueueSummary reports={reports.data} />}
           <div className="overflow-hidden rounded-lg border bg-card">
             <Table>
