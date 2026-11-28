@@ -13,7 +13,7 @@
 use std::sync::Arc;
 
 use sqlx::PgPool;
-use time::Duration;
+use time::{Duration, OffsetDateTime, UtcOffset};
 
 use crate::demo_data;
 use crate::engine::accounts::{AccountError, Accounts, LoginError, Logins};
@@ -117,6 +117,32 @@ impl Demo {
     /// Gives the demo a fresh clinic, which the one-click logins then enter,
     /// unless the last reset was less than the cooldown ago (L7).
     pub async fn reset(&self) -> Result<ClinicId, DemoError> {
+        let cooldown = self.settings.cooldown;
+        let made = self
+            .reset_when(|newest, now| match newest.map(|at| at + cooldown - now) {
+                Some(wait) if wait.is_positive() => Err(DemoError::TooSoon { cooldown, wait }),
+                _ => Ok(true),
+            })
+            .await?;
+        // Never `None`: the check above either says yes or refuses.
+        made.ok_or_else(|| DemoError::Database(sqlx::Error::RowNotFound))
+    }
+
+    /// The nightly reset (L8): a fresh clinic when there is none yet, or the
+    /// newest was made before the Clock's day began (UTC); `None` otherwise.
+    /// A visitor's recent reset doesn't hold it back.
+    pub async fn reset_if_due(&self) -> Result<Option<ClinicId>, DemoError> {
+        self.reset_when(|newest, now| Ok(newest.is_none_or(|at| at.to_offset(UtcOffset::UTC).date() < now.date())))
+            .await
+    }
+
+    /// Makes a new demo clinic if `due`, given when the newest was made and
+    /// the time now, says so. One at a time: a second waits for the first,
+    /// then sees it.
+    async fn reset_when(
+        &self,
+        due: impl FnOnce(Option<OffsetDateTime>, OffsetDateTime) -> Result<bool, DemoError>,
+    ) -> Result<Option<ClinicId>, DemoError> {
         let mut tx = self.pool.begin().await?;
         sqlx::query!("select pg_advisory_xact_lock($1)", RESET_LOCK)
             .execute(&mut *tx)
@@ -124,12 +150,8 @@ impl Demo {
         let newest = sqlx::query_scalar!("select max(created_at) from demo_clinics")
             .fetch_one(&mut *tx)
             .await?;
-        let cooldown = self.settings.cooldown;
-        if let Some(wait) = newest
-            .map(|at| at + cooldown - self.clock.now())
-            .filter(|wait| wait.is_positive())
-        {
-            return Err(DemoError::TooSoon { cooldown, wait });
+        if !due(newest, self.clock.now().to_offset(UtcOffset::UTC))? {
+            return Ok(None);
         }
         let (clinic, physician, administrator) = self.new_clinic().await?;
         sqlx::query!(
@@ -143,7 +165,7 @@ impl Demo {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(clinic)
+        Ok(Some(clinic))
     }
 
     /// The shared session of `person` in the newest demo clinic, if there is one.

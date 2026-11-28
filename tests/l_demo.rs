@@ -71,3 +71,24 @@ async fn l7_a_reset_within_the_cooldown_is_refused_saying_when_the_next_is_possi
     clock.advance(time::Duration::minutes(1));
     assert_ne!(demo.reset().await.unwrap(), first);
 }
+
+#[sqlx::test(migrator = "lab_report_assistant::MIGRATOR")]
+async fn l8_the_demo_resets_by_itself_once_a_day_by_the_clock_and_not_again_that_day(pool: PgPool) {
+    // The test clock starts at 2026-11-10 09:00 UTC.
+    let clock = clock();
+    let demo = Demo::new(pool.clone(), clock.clone(), Settings::default());
+    let first = demo
+        .reset_if_due()
+        .await
+        .unwrap()
+        .expect("a first demo when there is none");
+
+    clock.advance(time::Duration::hours(14) + time::Duration::minutes(59));
+    assert_eq!(demo.reset_if_due().await.unwrap(), None, "still the same day");
+
+    clock.advance(time::Duration::minutes(1));
+    let second = demo.reset_if_due().await.unwrap().expect("a new day");
+    assert_ne!(second, first);
+    clock.advance(time::Duration::hours(1));
+    assert_eq!(demo.reset_if_due().await.unwrap(), None, "once a day");
+}
