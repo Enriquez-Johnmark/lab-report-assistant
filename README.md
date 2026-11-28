@@ -2,7 +2,7 @@
 
 An AI assistant that turns a patient's lab results into a plain-language report a physician approves. Claude drafts it; code checks every number, unit and range against the lab data and refuses anything that reads as a diagnosis; the approved text is delivered once; every step is in an append-only audit log.
 
-**Status:** version 1 (M1–M6) and version 2 (M7–M11) done; all 49 acceptance criteria proven ([the evidence page](docs/evidence/m11.html)).
+**Status:** version 1 (M1–M6), version 2 (M7–M11) and the public demo (M12) done; all 57 acceptance criteria proven ([the evidence page](docs/evidence/m12.html)).
 
 ### Version 1
 
@@ -30,6 +30,10 @@ An AI assistant that turns a patient's lab results into a plain-language report 
 - **M9:** several clinics on one server, each seeing only its own reports, Sent list and activity, and fetching only from its own FHIR server.
 - **M10:** the approved report as a PDF, for the patient and the physician ([a sample](docs/showcase/lab-report.pdf)).
 - **M11:** the showcase below, re-recorded for version 2.
+
+### The public demo
+
+- **M12:** a demo mode anyone with the link can try ([below](#run-the-public-demo)): one-click logins for the physician and the administrator, the patient's page from an approved report, a banner on every page, Claude drafting live within a daily limit, and "Reset demo".
 
 ## See it
 
@@ -66,7 +70,7 @@ A two-minute walkthrough is in [`docs/showcase/walkthrough.mp4`](docs/showcase/w
 - **Every step is logged** in an append-only audit log the database refuses to change (`e1_*`, `e2_*`).
 - **Each clinic sees only its own data:** its lab reports, Sent list and activity, in the pages and the API; fetching for one clinic reads only its own FHIR server (`a4_*`, `j1_*`, `j2_*`). The demo runs two made-up clinics side by side.
 
-Each of the 49 acceptance criteria in [`docs/product/spec.md`](docs/product/spec.md) has tests named after it, and CI fails if a finished milestone's criterion has none passing ([the evidence pack](docs/evidence/m11.html)).
+Each of the 57 acceptance criteria in [`docs/product/spec.md`](docs/product/spec.md) has tests named after it, and CI fails if a finished milestone's criterion has none passing ([the evidence pack](docs/evidence/m12.html)).
 
 ## Try it
 
@@ -81,6 +85,23 @@ pnpm --dir web install && pnpm --dir web build
 WEB_DIR=web/dist cargo run -- serve   # http://127.0.0.1:3000; login emails arrive in Mailpit at http://localhost:8025
 cargo nextest run --profile ci && cargo run -- evidence --commit "$(git rev-parse HEAD)"
 ```
+
+## Run the public demo
+
+Demo mode (`DEMO_MODE=1`, off by default) is the app as a public demo: the login page offers the physician and the administrator with one click each and no email, an approved report offers "Open the patient's page (demo only)", and every page carries "Demo: made-up patients, made-up lab" with "Reset demo". Outside demo mode none of this exists.
+
+```bash
+docker compose --profile fhir up -d && cp .env.example .env
+cargo run -- load-made-up --url http://localhost:8090/fhir      # the 30 made-up reports, into the local HAPI FHIR
+pnpm --dir web install && pnpm --dir web build
+DEMO_MODE=1 DEMO_FHIR_URL=http://localhost:8090/fhir WEB_DIR=web/dist cargo run -- serve
+# http://127.0.0.1:3000: the first demo clinic is made at start-up, its reports drafted in the background
+```
+
+- **Claude drafts live** with the owner's key (`OWNER_ANTHROPIC_API_KEY`), Claude Sonnet as elsewhere, at most `DEMO_DAILY_DRAFTS` (200) live drafts a day (UTC). Past that a draft is Claude's recorded answer for the same report, or the template, and the review page says so. Each report still gets at most three model drafts. `serve --recorded` replays the recordings only, with no key and no cost. **Use a separate key for the demo, with a monthly spending limit set in the Anthropic Console**, so a public link can never run up the bill.
+- **Reset demo** makes a new demo clinic with the 30 reports, for everyone, at most once every `DEMO_RESET_COOLDOWN_MINUTES` (10); the demo also resets itself each day (UTC). Nothing is deleted, so the audit log stays append-only; old demo clinics stay in the database, being small.
+- **No real email:** demo mode refuses to start with `RESEND_API_KEY` set or a Mailpit (`MAILPIT_URL`) that isn't on this computer or beside it in Docker, and sends nothing to an address outside the reserved test domains.
+- `DEMO_FHIR_URL` is optional: without it, or when that server can't be reached, the reports come from the built-in generator. Like any clinic's FHIR server it must be https, or http on this computer.
 
 Made-up clinic, made-up patients: this repository contains no real patient data and names no real company.
 
