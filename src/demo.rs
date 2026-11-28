@@ -18,8 +18,9 @@ use time::{Duration, OffsetDateTime, UtcOffset};
 use crate::demo_data;
 use crate::engine::accounts::{AccountError, Accounts, LoginError, Logins};
 use crate::engine::clock::Clock;
+use crate::engine::ids::{MessageId, TenantId};
 use crate::engine::mail::Email;
-use crate::engine::outbox::NoExtraChecks;
+use crate::engine::outbox::{BoxFuture, CheckFailed, NoExtraChecks, PreSendCheck};
 use crate::fhir_server::{FhirServers, ServerAddress};
 use crate::lab_reports::{ClinicId, ImportError, LabReports};
 use crate::model::Recorded;
@@ -45,16 +46,131 @@ pub struct Settings {
     pub fhir_server: Option<ServerAddress>,
     /// The least time between two visitors' resets, for everyone (L7).
     pub cooldown: Duration,
+    /// The most live model drafts a day (L5).
+    pub daily_drafts: i32,
 }
 
 impl Default for Settings {
-    /// No FHIR server, and resets at most every 10 minutes.
+    /// No FHIR server, resets at most every 10 minutes, and 200 live drafts
+    /// a day.
     fn default() -> Self {
         Self {
             fhir_server: None,
             cooldown: Duration::minutes(10),
+            daily_drafts: 200,
         }
     }
+}
+
+/// Why demo mode won't start.
+#[derive(Debug, thiserror::Error)]
+pub enum SettingsError {
+    /// A provider that delivers real email is set up (L4).
+    #[error("demo mode sends no real email: unset RESEND_API_KEY")]
+    RealMailer,
+    /// Mail would go to a Mailpit elsewhere, which could pass it on (L4).
+    #[error("demo mode sends email only to a Mailpit on this computer or beside it in Docker, not {0}")]
+    MailpitElsewhere(String),
+    /// A number that isn't one.
+    #[error("{0} must be a whole number of at least 0")]
+    NotANumber(&'static str),
+    /// The demo's FHIR server's address.
+    #[error("DEMO_FHIR_URL: {0}")]
+    FhirServer(#[from] crate::fhir_server::AddressError),
+}
+
+impl Settings {
+    /// Demo mode's settings from the variables `var` finds: `DEMO_FHIR_URL`,
+    /// `DEMO_RESET_COOLDOWN_MINUTES` and `DEMO_DAILY_DRAFTS`. Refuses them
+    /// unless mail goes to Mailpit (`MAILPIT_URL`, as `serve` uses it) on
+    /// this computer or beside it in Docker (a host name with no dots), or
+    /// nowhere, and never to Resend (L4).
+    pub fn from_env(var: impl Fn(&str) -> Option<String>) -> Result<Self, SettingsError> {
+        let set = |name: &str| var(name).filter(|value| !value.trim().is_empty());
+        if set("RESEND_API_KEY").is_some() {
+            return Err(SettingsError::RealMailer);
+        }
+        if let Some(mailpit) = set("MAILPIT_URL") {
+            let host = reqwest::Url::parse(mailpit.trim())
+                .ok()
+                .and_then(|url| url.host_str().map(str::to_owned));
+            let near = host.is_some_and(|host| {
+                matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]") || !host.contains(['.', ':'])
+            });
+            if !near {
+                return Err(SettingsError::MailpitElsewhere(mailpit));
+            }
+        }
+        // Each set number replaces the default.
+        let number = |name: &'static str| {
+            set(name)
+                .map(|value| value.trim().parse::<i32>().ok().filter(|n| *n >= 0))
+                .map(|n| n.ok_or(SettingsError::NotANumber(name)))
+                .transpose()
+        };
+        let mut settings = Self::default();
+        if let Some(url) = set("DEMO_FHIR_URL") {
+            settings.fhir_server = Some(ServerAddress::parse(&url)?);
+        }
+        if let Some(minutes) = number("DEMO_RESET_COOLDOWN_MINUTES")? {
+            settings.cooldown = Duration::minutes(minutes.into());
+        }
+        if let Some(drafts) = number("DEMO_DAILY_DRAFTS")? {
+            settings.daily_drafts = drafts;
+        }
+        Ok(settings)
+    }
+}
+
+/// The send-time check in demo mode (L4): nothing goes to an address
+/// outside the domains reserved for tests and examples (RFC 2606), then
+/// `inner`'s checks as usual. All the demo's people and patients are on them.
+pub struct ReservedRecipients<C> {
+    inner: C,
+}
+
+impl<C> ReservedRecipients<C> {
+    /// `inner`'s checks, with the reserved domains first.
+    pub fn new(inner: C) -> Self {
+        Self { inner }
+    }
+}
+
+impl<C: PreSendCheck> PreSendCheck for ReservedRecipients<C> {
+    fn check<'a>(
+        &'a self,
+        tenant: TenantId,
+        id: MessageId,
+        email: &'a Email,
+    ) -> BoxFuture<'a, Result<(), CheckFailed>> {
+        Box::pin(async move {
+            if !is_reserved(&email.to_address) {
+                return Err(CheckFailed::Refused(
+                    "demo mode sends email only to reserved test addresses".to_owned(),
+                ));
+            }
+            self.inner.check(tenant, id, email).await
+        })
+    }
+}
+
+/// Whether `address` is on a domain reserved for tests and examples.
+fn is_reserved(address: &str) -> bool {
+    let Some((_, domain)) = address.trim().rsplit_once('@') else {
+        return false;
+    };
+    let domain = domain.trim_end_matches('.').to_ascii_lowercase();
+    [
+        "test",
+        "example",
+        "invalid",
+        "localhost",
+        "example.com",
+        "example.net",
+        "example.org",
+    ]
+    .iter()
+    .any(|reserved| domain == *reserved || domain.ends_with(&format!(".{reserved}")))
 }
 
 /// The demo's daily limit on live model drafts (L5), and the recordings a
