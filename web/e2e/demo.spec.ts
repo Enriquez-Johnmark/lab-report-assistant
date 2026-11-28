@@ -15,7 +15,12 @@ test("a visitor enters as the physician, approves a draft, opens the patient's p
   await expect(page.getByText("Demo: made-up patients, made-up lab.")).toBeVisible()
   // The demo drafts its reports in the background.
   await expect(page.getByText("Ready to review").first()).toBeVisible({ timeout: 60_000 })
-  await page.getByRole("row").filter({ hasText: "Ready to review" }).first().getByRole("link").click()
+  await page
+    .getByRole("row")
+    .filter({ hasText: "Ready to review" })
+    .first()
+    .getByRole("link")
+    .click()
   const patient = (await page.getByRole("heading", { level: 1 }).textContent()) ?? ""
   await page.getByRole("button", { name: "Approve this text" }).click()
   await expect(page.getByText("This exact text was approved")).toBeVisible()
