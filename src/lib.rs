@@ -5,6 +5,7 @@
 pub mod audit;
 pub mod checks;
 pub mod delivery;
+pub mod demo;
 pub mod demo_data;
 pub mod drafting;
 pub mod drafts;

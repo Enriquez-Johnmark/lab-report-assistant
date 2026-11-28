@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select physician_session, administrator_session from demo_clinics order by created_at desc limit 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "physician_session",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "demo_clinics",
+            "name": "physician_session"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "administrator_session",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "demo_clinics",
+            "name": "administrator_session"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "4647ca0206c5b0743f181c429c003a846ebf6cb9dea06bd06254c3b4fdec0bc7"
+}
