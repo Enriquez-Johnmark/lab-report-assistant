@@ -186,8 +186,8 @@ function DraftStatus({ report, isPhysician }: { report: LabReportDetail; isPhysi
           <AlertDescription>
             Code checked it against the lab data: every result explained once, no numbers in the
             words, each value described as within, above or below the range just as the lab flags
-            it, and no diagnosis, treatment or medication wording. Approving it is still your
-            decision.
+            it, and no diagnosis, treatment or medication wording. Approving it is still a
+            physician's decision.
           </AlertDescription>
         </Notice>
       ) : null}
