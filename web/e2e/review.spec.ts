@@ -69,6 +69,6 @@ test("the physician approves a draft, the patient opens it, and an edit that lea
 test("the administrator sees the approval in the activity log", async ({ page }) => {
   await logIn(page, admin)
   await page.getByRole("link", { name: "Activity" }).click()
-  await page.getByLabel("Step").selectOption("lab_report.approved")
+  await page.getByLabel("Step", { exact: true }).selectOption("lab_report.approved")
   await expect(page.getByRole("row").filter({ hasText: physician })).toHaveCount(1)
 })
