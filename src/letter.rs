@@ -10,6 +10,7 @@ use crate::drafting::{Explanation, result_id, table};
 use crate::drafts::content_hash;
 use crate::fhir::Flag;
 use crate::lab_reports::{ClinicId, LabReportId, LabReports};
+use crate::range_bar::{RangeBar, range_bar};
 
 /// The approved report, in words, as plain text (escaping is the page's).
 #[derive(Debug, Clone)]
@@ -42,6 +43,8 @@ pub struct LetterRow {
     pub outside: bool,
     /// The approved explanation.
     pub explanation: String,
+    /// Where the value sits against the range, to draw; none without a range.
+    pub bar: Option<RangeBar>,
 }
 
 /// Whether there is an approved text to show.
@@ -105,8 +108,9 @@ pub async fn approved_letter(
     };
     let rows = table(&lab_report.results)
         .into_iter()
+        .zip(&lab_report.results)
         .enumerate()
-        .map(|(position, row)| {
+        .map(|(position, (row, stored))| {
             let id = result_id(position);
             let explanation = explanations
                 .iter()
@@ -125,6 +129,7 @@ pub async fn approved_letter(
                 flag,
                 outside,
                 explanation,
+                bar: range_bar(stored.value, stored.low, stored.high),
             }
         })
         .collect();
