@@ -126,6 +126,14 @@ describe("ReportPage", () => {
     expect(screen.queryByText("Passed every check")).toBeNull()
   })
 
+  it("says beside the approve button what approving sends", async () => {
+    show(report())
+    expect(await screen.findByRole("button", { name: "Approve this text" })).toBeVisible()
+    expect(
+      screen.getByText("Approving sends the patient a notice with a link to this exact text.")
+    ).toBeVisible()
+  })
+
   it("doesn't claim checks for text the physician wrote", async () => {
     show(report({ source: "physician" }))
     await screen.findByText(/Written by the physician/)

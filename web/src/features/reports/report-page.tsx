@@ -407,11 +407,17 @@ function Actions({
 }) {
   const approve = useApprove(report.id)
   const draft = report.draft
+  const canApprove = draft && !draft.blocked && !draft.rejected && !report.approved_at
   return (
     <div className="flex flex-col gap-3 border-t bg-muted/50 px-4 py-3">
       {approve.isError ? <SaveError error={approve.error} /> : null}
+      {canApprove ? (
+        <p className="text-sm text-muted-foreground">
+          Approving sends the patient a notice with a link to this exact text.
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-2">
-        {draft && !draft.blocked && !draft.rejected && !report.approved_at ? (
+        {canApprove ? (
           <Button
             onClick={() => approve.mutate({ draft_id: draft.id, content_hash: draft.content_hash })}
             disabled={approve.isPending}
