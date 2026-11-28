@@ -9,7 +9,7 @@
    mode, and no `.dark` class is ever set. */
 @custom-variant dark (&:is(.dark *));
 
-/* The theme: the phlebotomy tray. A near-black ink frame, a pure white sheet,
+/* The theme: the phlebotomy tray. A deep lab-bench teal frame, a pure white sheet,
    and colour only where it means something: each lab panel keeps one tube-cap
    colour everywhere, amber marks a value outside the lab's range, red marks
    what failed (a blocked draft, a notice not sent), green what was sent.
@@ -21,9 +21,9 @@
   --card-foreground: oklch(0.22 0.02 260);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.22 0.02 260);
-  /* Primary actions are set in the frame's ink. */
-  --primary: oklch(0.22 0.02 260);
-  --primary-foreground: oklch(0.985 0.003 260);
+  /* Primary actions are set in the frame's teal. */
+  --primary: oklch(0.37 0.06 200);
+  --primary-foreground: oklch(0.985 0.004 200);
   /* The tray: the second neutral layer, for table heads and action bars. */
   --secondary: oklch(0.968 0.005 260);
   --secondary-foreground: oklch(0.26 0.02 260);
@@ -38,12 +38,12 @@
   --warning-foreground: oklch(0.45 0.12 55);
   --border: oklch(0.905 0.006 260);
   --input: oklch(0.82 0.01 260);
-  --ring: oklch(0.52 0.15 262);
-  /* The frame: the header across the top and the login ground. */
-  --ink: oklch(0.22 0.02 260);
-  --ink-foreground: oklch(0.975 0.004 260);
-  --ink-muted: oklch(0.78 0.015 260);
-  --ink-line: oklch(0.34 0.02 260);
+  --ring: oklch(0.55 0.1 200);
+  /* The frame: the header across the top and the login ground, deep teal. */
+  --ink: oklch(0.37 0.06 200);
+  --ink-foreground: oklch(0.985 0.004 200);
+  --ink-muted: oklch(0.86 0.03 195);
+  --ink-line: oklch(0.47 0.06 200);
   /* Tube caps: one per lab panel (`src/lib/panels.ts`). */
   --cap-lavender: oklch(0.7 0.12 305);
   --cap-gold: oklch(0.82 0.14 88);

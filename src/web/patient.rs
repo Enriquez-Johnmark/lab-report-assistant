@@ -266,7 +266,7 @@ const STYLE: &str = "@font-face{font-family:'Atkinson Hyperlegible Next';font-we
      src:url(/fonts/atkinson-hyperlegible-next-latin.woff2) format('woff2')}\
      @font-face{font-family:'Atkinson Hyperlegible Mono';font-weight:200 800;font-display:swap;\
      src:url(/fonts/atkinson-hyperlegible-mono-latin.woff2) format('woff2')}*{box-sizing:border-box}\
-     :root{--ink:oklch(0.22 0.02 260);--muted:oklch(0.46 0.018 260);--line:oklch(0.905 0.006 260);\
+     :root{--ink:oklch(0.22 0.02 260);--frame:oklch(0.37 0.06 200);--muted:oklch(0.46 0.018 260);--line:oklch(0.905 0.006 260);\
      --tray:oklch(0.968 0.005 260);--amber:oklch(0.74 0.15 65);--amber-ink:oklch(0.45 0.12 55);\
      --ring:oklch(0.52 0.15 262)}\
      html{overflow-x:clip}body{margin:0;padding:0 1rem 3rem;background:#fff;color:var(--ink);\
@@ -278,7 +278,7 @@ const STYLE: &str = "@font-face{font-family:'Atkinson Hyperlegible Next';font-we
      .demo{background:var(--tray);border-bottom:1px solid var(--line);font-size:.875rem;font-weight:700}\
      .demo a{color:inherit;margin-left:.25rem;text-underline-offset:.2em}\
      .letterhead{display:flex;justify-content:space-between;align-items:baseline;gap:.25rem 1rem;flex-wrap:wrap;\
-     margin-bottom:2rem;padding-top:1.25rem;padding-bottom:1.25rem;background:var(--ink);color:oklch(0.975 0.004 260)}\
+     margin-bottom:2rem;padding-top:1.25rem;padding-bottom:1.25rem;background:var(--frame);color:oklch(0.985 0.004 200)}\
      .letterhead strong{font-size:1.25rem}.letterhead span{color:oklch(0.78 0.015 260);font-size:.9375rem}\
      h1{font-size:1.75rem;line-height:1.25;margin:0 0 .5rem;text-wrap:balance}.who{margin:0;font-weight:600}\
      .made{color:var(--muted);margin:.25rem 0 0}p{text-wrap:pretty}\
@@ -301,8 +301,8 @@ const STYLE: &str = "@font-face{font-family:'Atkinson Hyperlegible Next';font-we
      th,td{display:block;border:0;padding:.15rem 0}tbody th{grid-column:1/-1;font-size:1.125rem;width:auto}\
      td:last-child{grid-column:1/-1;margin-top:.5rem}.bar{width:auto}\
      td[data-label]::before{content:attr(data-label);display:block;font:700 .8125rem/1.5 'Atkinson Hyperlegible Next',system-ui,sans-serif;color:var(--muted)}}\
-     button{font:inherit;font-weight:700;min-height:2.75rem;padding:.625rem 1.25rem;border-radius:4px;border:1px solid var(--ink);\
-     background:var(--ink);color:#fff;cursor:pointer;margin-top:.75rem;transition:background-color .15s,color .15s}\
+     button{font:inherit;font-weight:700;min-height:2.75rem;padding:.625rem 1.25rem;border-radius:4px;border:1px solid var(--frame);\
+     background:var(--frame);color:#fff;cursor:pointer;margin-top:.75rem;transition:background-color .15s,color .15s}\
      button:hover{background:oklch(0.32 0.02 260)}\
      button.secondary{background:#fff;color:var(--ink);border-color:oklch(0.82 0.01 260);margin:0 0 1.25rem}\
      button.secondary:hover{background:var(--tray)}button:focus-visible{outline:3px solid var(--ring);outline-offset:2px}\
