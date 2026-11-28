@@ -3,6 +3,7 @@ import {
   CircleAlertIcon,
   CircleCheckIcon,
   InfoIcon,
+  ShieldCheckIcon,
   TriangleAlertIcon,
 } from "lucide-react"
 import { useState } from "react"
@@ -129,6 +130,21 @@ function DraftStatus({ report }: { report: LabReportDetail }) {
           </AlertDescription>
         </Notice>
       ) : null}
+      {/* The same rule as the timeline's "Passed every check": a draft by
+          Claude or the template with no failed check. The physician's own
+          text is never put through the model's checks. */}
+      {draft.source !== "physician" && draft.failures.length === 0 && !draft.rejected ? (
+        <Notice tone="passed">
+          <ShieldCheckIcon />
+          <AlertTitle>Passed every check</AlertTitle>
+          <AlertDescription>
+            Code checked it against the lab data: every result explained once, no numbers in the
+            words, each value described as within, above or below the range just as the lab flags
+            it, and no diagnosis, treatment or medication wording. Approving it is still your
+            decision.
+          </AlertDescription>
+        </Notice>
+      ) : null}
       {draft.limit_notice ? (
         <Notice tone="info">
           <InfoIcon />
@@ -173,13 +189,15 @@ function Notice({
   tone,
   children,
 }: {
-  tone: "info" | "approved" | "failed" | "caution"
+  tone: "info" | "passed" | "approved" | "failed" | "caution"
   children: React.ReactNode
 }) {
   // Amber is kept for values outside the range, so a caution about wording
-  // is an outlined band in the sheet's own ink.
+  // is an outlined band in the sheet's own ink. Green fills only what was
+  // approved; a passed check is the tray with a green mark.
   const styles = {
     info: "border-0 bg-muted",
+    passed: "border-0 bg-muted *:[svg]:text-success",
     approved: "border-0 bg-success/[0.08] *:[svg]:text-success",
     failed: "border-0 bg-destructive/[0.06]",
     caution: "border-input bg-background",

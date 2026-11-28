@@ -1,0 +1,116 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { render, screen } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import type { DraftView } from "@/api/generated/DraftView"
+import type { LabReportDetail } from "@/api/generated/LabReportDetail"
+import type { Me } from "@/api/generated/Me"
+
+import { ReportPage } from "./report-page"
+
+const physician: Me = {
+  clinic_name: "Example Women's Health",
+  email: "dr.example@example.test",
+  role: "physician",
+  name: "Dr. Example",
+  fhir_server: null,
+}
+
+const draft: DraftView = {
+  id: "d1",
+  attempt: 1,
+  source: "model",
+  explanations: [
+    {
+      result: "r1",
+      test: "Glucose",
+      text: "This test measures sugar. Your value is within the lab's range.",
+    },
+    {
+      result: "r2",
+      test: "Creatinine",
+      text: "This test measures a waste product. Your value is above the range.",
+    },
+  ],
+  failures: [],
+  warnings: [],
+  blocked: false,
+  rejected: false,
+  content_hash: "h",
+  limit_notice: null,
+}
+
+function report(changes: Partial<DraftView> = {}): LabReportDetail {
+  return {
+    id: "lr1",
+    name: "Basic metabolic panel",
+    patient_name: "Hana Quinto (made up)",
+    results: [
+      {
+        result: "r1",
+        test: "Glucose",
+        value: "90",
+        unit: "mg/dL",
+        range: "70 to 99",
+        flag: "normal",
+        bar: null,
+      },
+      {
+        result: "r2",
+        test: "Creatinine",
+        value: "1.26",
+        unit: "mg/dL",
+        range: "0.5 to 1.1",
+        flag: "high",
+        bar: null,
+      },
+    ],
+    draft: { ...draft, ...changes },
+    new_drafts_left: 2,
+    approved_at: null,
+  }
+}
+
+/** The review page for `detail`, as the physician, with the API stubbed. */
+function show(detail: LabReportDetail) {
+  const answers: Record<string, unknown> = {
+    "/api/me": physician,
+    "/api/lab-reports/lr1": detail,
+    "/api/lab-reports/lr1/timeline": [],
+  }
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) =>
+      path in answers
+        ? new Response(JSON.stringify(answers[path]), { status: 200 })
+        : new Response(JSON.stringify({ message: "Not found.", problems: [] }), { status: 404 })
+    )
+  )
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/reports/lr1"]}>
+        <Routes>
+          <Route path="/reports/:id" element={<ReportPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe("ReportPage", () => {
+  it("says a model's draft passed every check, and what was checked", async () => {
+    show(report())
+    expect(await screen.findByText("Passed every check")).toBeVisible()
+    expect(screen.getByText(/no numbers in the words/)).toBeVisible()
+  })
+
+  it("doesn't claim checks for text the physician wrote", async () => {
+    show(report({ source: "physician" }))
+    await screen.findByText(/Written by the physician/)
+    expect(screen.queryByText("Passed every check")).toBeNull()
+  })
+})
