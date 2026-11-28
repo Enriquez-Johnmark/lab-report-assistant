@@ -9,6 +9,7 @@
 //!   cross-site posts.
 
 mod api;
+mod demo;
 mod patient;
 mod spa;
 
@@ -26,6 +27,7 @@ use tokio::sync::Notify;
 use tower_http::trace::TraceLayer;
 
 use crate::delivery::Delivery;
+use crate::demo::Demo;
 use crate::drafts::Drafts;
 use crate::engine::accounts::Logins;
 use crate::engine::clock::Clock;
@@ -57,6 +59,8 @@ pub struct AppState {
     wake_sender: Arc<Notify>,
     /// The built React app (`WEB_DIR`), when served by this server.
     web_dir: Option<Arc<std::path::PathBuf>>,
+    /// The public demo, in demo mode only (M12).
+    demo: Option<Demo>,
 }
 
 impl AppState {
@@ -76,6 +80,7 @@ impl AppState {
             secure_cookies: base_url.starts_with("https://"),
             wake_sender: Arc::new(Notify::new()),
             web_dir: None,
+            demo: None,
             pool,
             clock,
             base_url,
@@ -103,6 +108,14 @@ impl AppState {
         self
     }
 
+    /// Demo mode (M12): the demo's addresses under `/api/demo/`, which
+    /// otherwise don't exist (L1).
+    #[must_use]
+    pub fn with_demo(mut self, demo: Demo) -> Self {
+        self.demo = Some(demo);
+        self
+    }
+
     /// Notified whenever an email is approved and should go out now.
     pub fn sender_wake_up(&self) -> Arc<Notify> {
         self.wake_sender.clone()
@@ -111,8 +124,14 @@ impl AppState {
 
 /// The web app.
 pub fn router(state: AppState) -> Router {
+    let demo = if state.demo.is_some() {
+        demo::routes()
+    } else {
+        Router::new()
+    };
     Router::new()
         .merge(api::routes())
+        .merge(demo)
         .merge(patient::routes())
         .route("/health", get(health))
         .fallback(spa::app)
@@ -168,6 +187,15 @@ async fn same_origin_posts(State(state): State<AppState>, request: Request, next
     } else {
         (StatusCode::FORBIDDEN, "Forbidden").into_response()
     }
+}
+
+/// The `Set-Cookie` value that starts the session `secret`.
+fn session_cookie_header(state: &AppState, secret: &str) -> String {
+    let secure = if state.secure_cookies { "; Secure" } else { "" };
+    format!(
+        "{SESSION_COOKIE}={secret}; Path=/; Max-Age={}; HttpOnly; SameSite=Lax{secure}",
+        crate::engine::accounts::SESSION_LIFETIME.whole_seconds()
+    )
 }
 
 /// The session secret from the request's cookies.

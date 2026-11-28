@@ -57,7 +57,9 @@ impl Default for Settings {
 }
 
 /// The two people a visitor can enter as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum DemoPerson {
     /// Dr. Example: review, edit, approve.
     Physician,
@@ -179,6 +181,18 @@ impl Demo {
             DemoPerson::Physician => row.physician_session,
             DemoPerson::Administrator => row.administrator_session,
         }))
+    }
+
+    /// Whether `secret` is a demo person's shared session, which logging
+    /// out must leave to the other visitors.
+    pub async fn is_shared_session(&self, secret: &str) -> Result<bool, DemoError> {
+        Ok(sqlx::query_scalar!(
+            r#"select exists (select 1 from demo_clinics
+                              where physician_session = $1 or administrator_session = $1) as "shared!""#,
+            secret,
+        )
+        .fetch_one(&self.pool)
+        .await?)
     }
 
     /// A demo clinic with its two people, its FHIR server and the 30 made-up

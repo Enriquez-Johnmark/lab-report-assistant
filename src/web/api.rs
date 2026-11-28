@@ -17,12 +17,12 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
 
-use super::{AppState, SESSION_COOKIE, session_cookie};
+use super::{AppState, SESSION_COOKIE, session_cookie, session_cookie_header};
 use crate::checks::Failure;
 use crate::demo_data;
 use crate::drafting::{Explanation, table};
 use crate::drafts::{Source, content_hash};
-use crate::engine::accounts::{Accounts, LoginLink, LoginOutcome, Role, SESSION_LIFETIME, Session};
+use crate::engine::accounts::{Accounts, LoginLink, LoginOutcome, Role, Session};
 use crate::engine::mail::Email;
 use crate::engine::outbox::NoExtraChecks;
 use crate::fhir::Flag;
@@ -82,7 +82,7 @@ pub enum ApiError {
 
 impl ApiError {
     /// Logs `err` and answers with a generic error.
-    fn internal(err: impl std::fmt::Display) -> Self {
+    pub(super) fn internal(err: impl std::fmt::Display) -> Self {
         tracing::error!(%err, "API request failed");
         Self::Internal
     }
@@ -150,7 +150,7 @@ impl From<PathRejection> for ApiError {
 }
 
 /// A JSON body; one that can't be read is refused as an [`ErrorBody`].
-struct ApiJson<T>(T);
+pub(super) struct ApiJson<T>(pub(super) T);
 
 impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for ApiJson<T> {
     type Rejection = ApiError;
@@ -242,18 +242,22 @@ async fn use_link(
             "This login link has expired or was already used. Ask for a new one.".into(),
         ));
     };
-    let secure = if state.secure_cookies { "; Secure" } else { "" };
-    let cookie = format!(
-        "{SESSION_COOKIE}={session}; Path=/; Max-Age={}; HttpOnly; SameSite=Lax{secure}",
-        SESSION_LIFETIME.whole_seconds()
-    );
+    let cookie = session_cookie_header(&state, &session);
     Ok(([(header::SET_COOKIE, cookie)], Json(serde_json::json!({}))).into_response())
 }
 
 async fn log_out(State(state): State<AppState>, request: Request) -> Result<Response, ApiError> {
     let (parts, _) = request.into_parts();
     if let Some(session) = session_cookie(&parts) {
-        state.logins.log_out(&session).await.map_err(ApiError::internal)?;
+        // A demo person's session is shared by every visitor (M12): logging
+        // out only clears this visitor's cookie.
+        let shared = match &state.demo {
+            Some(demo) => demo.is_shared_session(&session).await.map_err(ApiError::internal)?,
+            None => false,
+        };
+        if !shared {
+            state.logins.log_out(&session).await.map_err(ApiError::internal)?;
+        }
     }
     let cookie = format!("{SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
     Ok(([(header::SET_COOKIE, cookie)], StatusCode::NO_CONTENT).into_response())
