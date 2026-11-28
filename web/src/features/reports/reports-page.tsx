@@ -189,12 +189,12 @@ export function ReportsPage() {
                 {(shown ?? []).map((report) => {
                   const status = statusLabel(report.status)
                   return (
-                    <TableRow key={report.id}>
+                    <TableRow key={report.id} className="relative">
                       <TableCell className="font-medium whitespace-normal">
                         <Link
                           to={`/reports/${report.id}`}
                           state={isSentView ? { from: "sent" } : undefined}
-                          className="underline-offset-4 hover:underline"
+                          className="underline decoration-input underline-offset-4 outline-none after:absolute after:inset-0 hover:decoration-foreground focus-visible:after:rounded-sm focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
                         >
                           {report.patient_name}
                         </Link>
@@ -219,7 +219,7 @@ export function ReportsPage() {
                         )}
                       </TableCell>
                       {isSentView ? (
-                        <TableCell className="text-right">
+                        <TableCell className="relative z-10 text-right">
                           <PdfDownload id={report.id} patient={report.patient_name} />
                         </TableCell>
                       ) : null}
