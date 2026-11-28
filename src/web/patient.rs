@@ -296,8 +296,10 @@ const STYLE: &str = "@font-face{font-family:'Atkinson Hyperlegible Next';font-we
      .flag{display:inline-block;font-size:.875rem;color:var(--muted);white-space:nowrap}\
      .flag.out{padding:0 .5rem;border-radius:999px;background:oklch(0.93 0.06 75);color:var(--amber-ink);font-weight:700}\
      .close{color:var(--muted);font-size:.9375rem;margin:0}\
-     @media (max-width:40rem){body{font-size:16px}thead{display:none}tr{display:block;padding:1rem 0;border-bottom:1px solid var(--line)}\
-     th,td{display:block;border:0;padding:.15rem 0}tbody th{font-size:1.125rem;width:auto}.bar{width:auto}\
+     @media (max-width:40rem){body{font-size:16px}thead{display:none}\
+     tr{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);column-gap:1.25rem;padding:1rem 0;border-bottom:1px solid var(--line)}\
+     th,td{display:block;border:0;padding:.15rem 0}tbody th{grid-column:1/-1;font-size:1.125rem;width:auto}\
+     td:last-child{grid-column:1/-1;margin-top:.5rem}.bar{width:auto}\
      td[data-label]::before{content:attr(data-label);display:block;font:700 .8125rem/1.5 'Atkinson Hyperlegible Next',system-ui,sans-serif;color:var(--muted)}}\
      button{font:inherit;font-weight:700;min-height:2.75rem;padding:.625rem 1.25rem;border-radius:4px;border:1px solid var(--ink);\
      background:var(--ink);color:#fff;cursor:pointer;margin-top:.75rem;transition:background-color .15s,color .15s}\
