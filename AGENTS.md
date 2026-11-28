@@ -16,6 +16,7 @@ Each gate needs the owner's explicit "yes"; an approval for one phase never carr
 | 4. Architecture | done, approved 2026-11-10 (`docs/architecture.md`) |
 | 5. Build | done (2026-11-10): M1–M6, all 38 criteria proven (`docs/architecture.md`, `docs/evidence/m6.html`) |
 | 6. Version 2 | done (2026-11-11): M7 (a clinical look), M8 (fetching from a FHIR server), M9 (several clinics), M10 (PDF reports), M11 (showcase); all 49 criteria proven (`docs/product/spec.md`, `docs/evidence/m11.html`) |
+| 7. Public demo | approved 2026-11-28, **in progress**: M12 (demo mode, one-click logins, live Claude within a daily limit, Reset demo; criteria L1–L8) |
 
 Code follows the build order in `docs/architecture.md`, one milestone at a time, once the owner says yes to the build.
 

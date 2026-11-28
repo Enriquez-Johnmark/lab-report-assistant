@@ -1,6 +1,6 @@
 # Spec: Lab Report Assistant
 
-Decided round by round with the owner; the single source for spec decisions. The brief is `brief.md`. Status: **complete** (Rounds 1–3 decided 2026-11-10, with 38 acceptance criteria; version 2, Round 1, decided 2026-11-11, adding 11), with 49 acceptance criteria.
+Decided round by round with the owner; the single source for spec decisions. The brief is `brief.md`. Status: **complete** (Rounds 1–3 decided 2026-11-10, with 38 acceptance criteria; version 2, Round 1, decided 2026-11-11, adding 11; the public demo, decided 2026-11-28, adding 8), with 57 acceptance criteria.
 
 ## Words
 
@@ -216,3 +216,26 @@ Decided with the owner after the first version was done; the build order is in `
 - **K2** The PDF holds exactly the approved explanations, the lab's values and ranges, the demo banner, and who approved it and when.
 - **K3** There is no PDF before approval, or once the approved text no longer stands.
 - **K4** Every PDF download is in the audit log.
+
+## The public demo (M12, 2026-11-28)
+
+Decided with the owner on 2026-11-28: the app runs as a public demo that anyone with the link can try, with Claude drafting live on the owner's key. The build order is in `docs/architecture.md` (M12).
+
+- **Demo mode** is set by the operator (`DEMO_MODE=1`) and is off by default. Outside it, nothing below exists and the emailed-link login is unchanged.
+- **One-click logins:** the login page lists the demo's people, each with an "Enter" button and no email: the **physician**, Dr. Example (review, edit, approve), and the **administrator** (fetch lab reports from the FHIR server, the activity log). The patient needs no login: once a report is approved, its page and the Sent list offer "Open the patient's page (demo only)", the link that would otherwise only be in the emailed notice.
+- **A banner on every page:** "Demo: made-up patients, made-up lab", with "Reset demo".
+- **No real email:** demo mode refuses to start unless mail goes to Mailpit (or nowhere), and nothing is sent to an address outside the reserved test domains (`.test`, `.example`, `.invalid`, `example.com`).
+- **Live Claude, within a budget:** Claude Sonnet drafts with the owner's key, as before, at most `DEMO_DAILY_DRAFTS` (200) live drafts a day, counted from the Clock's day (UTC). Past that, a draft is Claude's recorded answer for the same request where one exists, else the template, and the review page says so. The limit of three model drafts per lab report stays. The owner also sets a monthly spending limit on a separate key in the Anthropic Console.
+- **Reset demo:** gives a fresh demo with the 30 made-up lab reports, drafted in the background. A reset is a **new demo clinic**, and the one-click logins point at the newest; nothing is deleted, so the audit log and every other record stay append-only. Resets are at most one every `DEMO_RESET_COOLDOWN_MINUTES` (10) for everyone, and a refused one says when the next is possible. The demo also resets by itself once a day (UTC).
+- **Data:** the same 30 made-up lab reports, fetched from the demo's own FHIR server (`DEMO_FHIR_URL`, loaded with `load-made-up`), or from the built-in generator when that server can't be reached. No real data, ever.
+
+### L. Public demo
+
+- **L1** Outside demo mode the demo's addresses don't exist (404), the patient's page has no demo banner, and the emailed-link login works as before.
+- **L2** In demo mode the login page lists the physician and the administrator, and each "Enter" logs in to the newest demo clinic with no email.
+- **L3** In demo mode an approved report's patient page can be opened from the physician's pages, only for the visitor's own clinic and never before approval; the patient's page shows the demo banner.
+- **L4** Demo mode refuses to start unless mail goes to Mailpit or nowhere, and sends nothing to an address outside the reserved test domains.
+- **L5** Live model drafts stop at the daily limit, counted from the Clock's day; past it a draft is the recorded answer where one exists, else the template, and the review page says so.
+- **L6** A reset makes a new demo clinic with the 30 made-up lab reports, drafted in the background, and the one-click logins point at it; the old clinic and its audit log are left as they were.
+- **L7** A reset within the cooldown is refused, saying when the next is possible.
+- **L8** The demo resets by itself once a day by the Clock, and not again the same day.

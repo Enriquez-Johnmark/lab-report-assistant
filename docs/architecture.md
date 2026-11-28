@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **Round 1 decided 2026-11-10; M1–M6 done. Version 2 (M7–M11) decided 2026-11-11 and done the same day.** The spec is [product/spec.md](product/spec.md); the engine is [Nudgewright](https://github.com/Enriquez-Johnmark/nudgewright) v0.4.5; the patterns reused come from [Kompleto](https://github.com/Enriquez-Johnmark/kompleto/blob/main/docs/architecture.md) and [Help Assistant](https://github.com/Enriquez-Johnmark/help-assistant).
+Status: **Round 1 decided 2026-11-10; M1–M6 done. Version 2 (M7–M11) decided 2026-11-11 and done the same day. The public demo (M12) decided 2026-11-28.** The spec is [product/spec.md](product/spec.md); the engine is [Nudgewright](https://github.com/Enriquez-Johnmark/nudgewright) v0.4.5; the patterns reused come from [Kompleto](https://github.com/Enriquez-Johnmark/kompleto/blob/main/docs/architecture.md) and [Help Assistant](https://github.com/Enriquez-Johnmark/help-assistant).
 
 ## What the engine already gives
 
@@ -65,6 +65,15 @@ Checked in Nudgewright v0.4.5 before this was written:
 - The same as Kompleto: `cargo fmt --check`, clippy with `-D warnings` and the banned system-clock calls, `cargo nextest` (all features, locked), `cargo deny`, the offline sqlx check; for `web/`, lint, typecheck, test, build and browser tests.
 - `scripts/cloud-session-start.sh` brings up Postgres, Mailpit and the pinned Rust (1.99.1), and sets up commit signing. Development database: **`lab_reports`**.
 
+## The public demo (M12, 2026-11-28)
+
+- **A `demo` module** holds demo mode's settings, the reset and the daily limit; `web` adds its addresses (`/api/demo/…`) only when demo mode is on, so outside it they are "not found" like any unknown address.
+- **A reset is a new clinic.** It creates a demo clinic (an engine account) with its administrator, Dr. Example and the demo's FHIR server, imports the 30 made-up reports (from that server, or the generator if it can't be reached) and records it in `demo_clinics`. The one-click logins use the newest one. Nothing is deleted, so the append-only audit log and approvals are untouched; old demo clinics stay, being small.
+- **One shared session per demo person.** A reset logs each of the two people in once through the engine's own emailed-link login (the email goes to Mailpit) and keeps the session's secret in `demo_clinics`; "Enter" hands every visitor that session. It is a secret to made-up data that the "Enter" button gives anyone. Logging out of it only clears the visitor's cookie, so one visitor can't log out the rest.
+- **The daily limit** is a counter per day (`demo_live_drafts`), taken atomically before each live model call, so parallel drafts can't pass it together. Past it, the drafter uses the recorded answer for the exact request, else the template, marking the draft so the review page can say so. Nothing is written to the cost log for a draft that cost nothing.
+- **Exceptions to clinic scoping,** like logins: `demo_clinics` is read to find the newest demo clinic before any clinic is known, and `demo_live_drafts` counts across all clinics, holding no clinic's data.
+- **No real email:** at start-up demo mode refuses any mailer but Mailpit on this computer or in the same Docker network (a host name with no dots), and a pre-send check refuses any address outside the reserved test domains.
+
 ## Build order (Round 1, 2026-11-10)
 
 One milestone at a time, test first, each criterion's test named by its ID.
@@ -82,3 +91,4 @@ One milestone at a time, test first, each criterion's test named by its ID.
 | M9 | Several clinics: a second made-up clinic in the demo, side by side | J1, J2 | done (2026-11-11) |
 | M10 | PDF reports in the patient page's design | K1–K4 | done (2026-11-11) |
 | M11 | Version 2 showcase: README, screenshots, walkthrough video, portfolio page | none | done (2026-11-11) |
+| M12 | The public demo: demo mode, one-click logins, the banner, live Claude within a daily limit, Reset demo and the nightly reset | L1–L8 | in progress |
