@@ -1,4 +1,10 @@
-import { ChevronLeftIcon, CircleAlertIcon, CircleCheckIcon, TriangleAlertIcon } from "lucide-react"
+import {
+  ChevronLeftIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
+  InfoIcon,
+  TriangleAlertIcon,
+} from "lucide-react"
 import { useState } from "react"
 import { Link, useParams } from "react-router"
 
@@ -28,6 +34,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { formatDateTime } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import { actionLabel, flagLabel, sourceLabel } from "@/lib/labels"
+import { PatientPageLink } from "@/features/demo/patient-page-link"
 import { FhirSourceCard } from "@/features/reports/fhir-source"
 import { RejectDialog } from "@/features/reports/reject-dialog"
 import { useApprove, useReport, useSaveText, useTimeline } from "@/features/reports/queries"
@@ -116,9 +123,17 @@ function DraftStatus({ report }: { report: LabReportDetail }) {
         <Notice tone="approved">
           <CircleCheckIcon />
           <AlertTitle>Approved</AlertTitle>
-          <AlertDescription>
+          <AlertDescription className="flex flex-col gap-2">
             This exact text was approved on {formatDateTime(report.approved_at)}.
+            <PatientPageLink id={report.id} />
           </AlertDescription>
+        </Notice>
+      ) : null}
+      {draft.limit_notice ? (
+        <Notice tone="info">
+          <InfoIcon />
+          <AlertTitle>Not a live draft</AlertTitle>
+          <AlertDescription>{draft.limit_notice}</AlertDescription>
         </Notice>
       ) : null}
       {draft.blocked ? (
