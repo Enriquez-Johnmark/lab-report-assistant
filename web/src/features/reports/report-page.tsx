@@ -8,7 +8,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react"
 import { useState } from "react"
-import { Link, useParams } from "react-router"
+import { Link, useLocation, useParams } from "react-router"
 
 import type { LabReportDetail } from "@/api/generated/LabReportDetail"
 import type { ResultRow } from "@/api/generated/ResultRow"
@@ -52,6 +52,8 @@ import {
  *  approve, what blocks a draft) is the API's; this page only asks. */
 export function ReportPage() {
   const { id = "" } = useParams()
+  // Back to the list it was opened from, as the places in the header show.
+  const fromSent = (useLocation().state as { from?: string } | null)?.from === "sent"
   const report = useReport(id)
   const me = useMe()
   const [mode, setMode] = useState<"read" | "edit" | "write">("read")
@@ -64,11 +66,11 @@ export function ReportPage() {
   return (
     <>
       <Link
-        to={data.approved_at ? "/sent" : "/"}
+        to={fromSent ? "/sent" : "/"}
         className="-mb-3 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
       >
         <ChevronLeftIcon aria-hidden className="size-4" />
-        {data.approved_at ? "Sent" : "Lab reports"}
+        {fromSent ? "Sent" : "Lab reports"}
       </Link>
       <PageHeader
         title={data.patient_name}

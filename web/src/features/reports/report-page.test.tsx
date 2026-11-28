@@ -193,6 +193,11 @@ describe("ReportPage", () => {
     expect(count[0]).toBeVisible()
   })
 
+  it("goes back to the list it was opened from, even once approved", async () => {
+    show({ ...report(), approved_at: "2026-11-28T16:36:00Z" })
+    expect(await screen.findByRole("link", { name: "Lab reports" })).toHaveAttribute("href", "/")
+  })
+
   it("doesn't claim checks for text the physician wrote", async () => {
     show(report({ source: "physician" }))
     await screen.findByText(/Written by the physician/)
