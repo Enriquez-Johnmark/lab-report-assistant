@@ -253,16 +253,20 @@ const TICK: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// Runs the web app, the outbox sender (login emails go out at once) and the
 /// drafting worker, until stopped. Development settings by default: the app
-/// on 127.0.0.1:3000 and email caught by Mailpit.
+/// on 127.0.0.1:3000 and email caught by Mailpit. With `DEMO_MODE=1`, the
+/// public demo (M12) too: its addresses, its daily limit on live drafts and
+/// its nightly reset.
 async fn serve(recorded: bool) -> anyhow::Result<()> {
     use lab_report_assistant::engine::mail::MailpitMailer;
-    use lab_report_assistant::engine::outbox::Sender;
+    use lab_report_assistant::engine::outbox::{PreSendCheck, Sender};
     use lab_report_assistant::web::{AppState, router};
 
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
     let setting = |name: &str, default: &str| std::env::var(name).unwrap_or_else(|_| default.to_owned());
+    // Checked first, so a demo never starts with a real mailer (L4).
+    let demo_settings = demo_settings()?;
     let bind = setting("BIND_ADDR", "127.0.0.1:3000");
     let base_url = setting("PUBLIC_BASE_URL", &format!("http://{bind}"));
     let pool = connect().await?;
@@ -280,13 +284,25 @@ async fn serve(recorded: bool) -> anyhow::Result<()> {
     if let Ok(dir) = std::env::var("WEB_DIR") {
         state = state.with_web_dir(std::path::Path::new(&dir));
     }
+    let demo = demo_settings
+        .clone()
+        .map(|settings| lab_report_assistant::demo::Demo::new(pool.clone(), clock.clone(), settings));
+    if let Some(demo) = &demo {
+        state = state.with_demo(demo.clone());
+    }
     let wake = state.sender_wake_up();
+    let wake_drafter = state.drafter_wake_up();
     let mailer = MailpitMailer::new(
         &setting("MAILPIT_URL", "http://localhost:8025"),
         &setting("MAIL_FROM_ADDRESS", "reports@example-womens-health.test"),
     )
     .context("setting up Mailpit")?;
-    let checks = Arc::new(lab_report_assistant::delivery::CurrentApproval::new(pool.clone()));
+    let checks = lab_report_assistant::delivery::CurrentApproval::new(pool.clone());
+    let checks: Arc<dyn PreSendCheck> = if demo.is_some() {
+        Arc::new(lab_report_assistant::demo::ReservedRecipients::new(checks))
+    } else {
+        Arc::new(checks)
+    };
     let sender = Sender::new(pool.clone(), mailer, clock.clone(), checks);
     let (sweep_pool, sweep_clock) = (pool.clone(), clock.clone());
     tokio::spawn(async move {
@@ -304,22 +320,29 @@ async fn serve(recorded: bool) -> anyhow::Result<()> {
     });
 
     let jobs = lab_report_assistant::engine::jobs::Jobs::new(pool.clone(), clock.clone());
+    let recordings = || {
+        lab_report_assistant::model::Recorded::new(
+            &drafting_model(),
+            std::path::Path::new(lab_report_assistant::model::DIR),
+        )
+    };
     if recorded {
         // The demo and the showcase: Claude's recorded drafts of the demo
         // reports, replayed for free; a report without one gets the template.
-        let model = lab_report_assistant::model::Recorded::new(
-            &drafting_model(),
-            std::path::Path::new(lab_report_assistant::model::DIR),
-        );
-        spawn_drafting(
-            jobs,
-            lab_report_assistant::drafts::Drafter::new(pool.clone(), clock.clone(), Some(model)),
-        );
+        let drafter = lab_report_assistant::drafts::Drafter::new(pool.clone(), clock.clone(), Some(recordings()));
+        spawn_drafting(jobs, drafter, wake_drafter.clone());
     } else {
-        spawn_drafting(
-            jobs,
-            lab_report_assistant::drafts::Drafter::new(pool.clone(), clock.clone(), live_model()?),
-        );
+        let mut drafter = lab_report_assistant::drafts::Drafter::new(pool.clone(), clock.clone(), live_model()?);
+        if let Some(settings) = &demo_settings {
+            drafter = drafter.with_daily_limit(lab_report_assistant::demo::DailyLimit::new(
+                settings.daily_drafts,
+                recordings(),
+            ));
+        }
+        spawn_drafting(jobs, drafter, wake_drafter.clone());
+    }
+    if let Some(demo) = demo {
+        spawn_nightly_reset(demo, wake_drafter);
     }
 
     let listener = tokio::net::TcpListener::bind(&bind)
@@ -332,6 +355,36 @@ async fn serve(recorded: bool) -> anyhow::Result<()> {
         })
         .await
         .context("serving")
+}
+
+/// Demo mode's settings when `DEMO_MODE` is `1` or `true`; refuses a real
+/// mailer (L4).
+fn demo_settings() -> anyhow::Result<Option<lab_report_assistant::demo::Settings>> {
+    let on = std::env::var("DEMO_MODE").is_ok_and(|value| matches!(value.trim(), "1" | "true"));
+    if !on {
+        return Ok(None);
+    }
+    let settings = lab_report_assistant::demo::Settings::from_env(|name| std::env::var(name).ok())
+        .context("demo mode won't start")?;
+    Ok(Some(settings))
+}
+
+/// Makes the first demo clinic at once, then a fresh one each day (L8),
+/// checking every minute; the new reports are drafted at once.
+fn spawn_nightly_reset(demo: lab_report_assistant::demo::Demo, wake_drafter: Arc<tokio::sync::Notify>) {
+    tokio::spawn(async move {
+        loop {
+            match demo.reset_if_due().await {
+                Ok(Some(clinic)) => {
+                    tracing::info!(%clinic, "the demo was reset");
+                    wake_drafter.notify_one();
+                }
+                Ok(None) => {}
+                Err(err) => tracing::error!(%err, "resetting the demo failed"),
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
+    });
 }
 
 /// Claude through the owner's key, or `None` (the template drafts).
@@ -368,7 +421,12 @@ async fn outbox_drain() -> anyhow::Result<()> {
         &setting("MAIL_FROM_ADDRESS", "reports@example-womens-health.test"),
     )
     .context("setting up Mailpit")?;
-    let checks = Arc::new(lab_report_assistant::delivery::CurrentApproval::new(pool.clone()));
+    let checks = lab_report_assistant::delivery::CurrentApproval::new(pool.clone());
+    let checks: Arc<dyn lab_report_assistant::engine::outbox::PreSendCheck> = if demo_settings()?.is_some() {
+        Arc::new(lab_report_assistant::demo::ReservedRecipients::new(checks))
+    } else {
+        Arc::new(checks)
+    };
     let report = Sender::new(pool, mailer, clock, checks)
         .drain_once(50)
         .await
@@ -422,17 +480,18 @@ async fn evaluate(record: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Runs the drafting worker every [`TICK`].
+/// Runs the drafting worker every [`TICK`], or at once when woken.
 fn spawn_drafting<M: lab_report_assistant::engine::llm::LanguageModel + 'static>(
     jobs: lab_report_assistant::engine::jobs::Jobs,
     drafter: lab_report_assistant::drafts::Drafter<M>,
+    wake: Arc<tokio::sync::Notify>,
 ) {
     tokio::spawn(async move {
         loop {
             if let Err(err) = lab_report_assistant::drafts::work(&jobs, &drafter).await {
                 tracing::error!(%err, "drafting failed");
             }
-            tokio::time::sleep(TICK).await;
+            let _ = tokio::time::timeout(TICK, wake.notified()).await;
         }
     });
 }
