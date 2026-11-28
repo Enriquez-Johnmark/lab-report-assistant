@@ -6,6 +6,7 @@ import type { LabReportDetail } from "@/api/generated/LabReportDetail"
 import type { ResultRow } from "@/api/generated/ResultRow"
 import { useMe } from "@/app/queries"
 import { PageHeader } from "@/components/page-header"
+import { PanelName } from "@/components/panel-cap"
 import { QueryError } from "@/components/query-error"
 import { SaveError } from "@/components/save-error"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -53,7 +54,7 @@ export function ReportPage() {
         <ChevronLeftIcon aria-hidden className="size-4" />
         {data.approved_at ? "Sent" : "Lab reports"}
       </Link>
-      <PageHeader title={data.patient_name} description={data.name} />
+      <PageHeader title={data.patient_name} description={<PanelName name={data.name} />} />
       {/* The report sheet: the draft's state, the lab's values beside the
           explanations, and what the physician can do with them. */}
       <section aria-label="Report" className="overflow-hidden rounded-lg border bg-card">

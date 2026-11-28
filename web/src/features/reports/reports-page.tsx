@@ -7,6 +7,7 @@ import { ApiError, apiFile } from "@/api/client"
 import type { LabReportRow } from "@/api/generated/LabReportRow"
 import { useMe } from "@/app/queries"
 import { PageHeader } from "@/components/page-header"
+import { PanelName } from "@/components/panel-cap"
 import { QueryError } from "@/components/query-error"
 import { SaveError } from "@/components/save-error"
 import { Status } from "@/components/status"
@@ -197,11 +198,14 @@ export function ReportsPage() {
                         </Link>
                         {/* On a phone the lab report sits under the patient, so
                         the status stays on screen. */}
-                        <span className="block font-normal text-muted-foreground sm:hidden">
-                          {report.name}
-                        </span>
+                        <PanelName
+                          name={report.name}
+                          className="mt-1 flex font-normal text-muted-foreground sm:hidden"
+                        />
                       </TableCell>
-                      <TableCell className="hidden sm:table-cell">{report.name}</TableCell>
+                      <TableCell className="hidden sm:table-cell">
+                        <PanelName name={report.name} />
+                      </TableCell>
                       <TableCell>
                         <Status tone={status.variant}>{status.label}</Status>
                       </TableCell>
