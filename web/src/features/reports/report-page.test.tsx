@@ -184,6 +184,15 @@ describe("ReportPage", () => {
     ).toHaveAttribute("href", "/reports/lr2")
   })
 
+  it("counts the results outside the lab's range under the patient's name", async () => {
+    show(report())
+    // The words span two elements, the count in bold.
+    const count = await screen.findAllByText(
+      (_, element) => element?.textContent === "2 results, 1 outside the lab's range"
+    )
+    expect(count[0]).toBeVisible()
+  })
+
   it("doesn't claim checks for text the physician wrote", async () => {
     show(report({ source: "physician" }))
     await screen.findByText(/Written by the physician/)

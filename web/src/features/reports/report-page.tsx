@@ -70,7 +70,15 @@ export function ReportPage() {
         <ChevronLeftIcon aria-hidden className="size-4" />
         {data.approved_at ? "Sent" : "Lab reports"}
       </Link>
-      <PageHeader title={data.patient_name} description={<PanelName name={data.name} />} />
+      <PageHeader
+        title={data.patient_name}
+        description={
+          <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <PanelName name={data.name} />
+            <ResultCount results={data.results} />
+          </span>
+        }
+      />
       {/* The report sheet: the draft's state, the lab's values beside the
           explanations, and what the physician can do with them. */}
       <section aria-label="Report" className="overflow-hidden rounded-lg border bg-card">
@@ -95,6 +103,25 @@ export function ReportPage() {
       <FhirSourceCard id={id} />
       <Timeline id={id} />
     </>
+  )
+}
+
+/** How many results there are, and how many the lab flags outside its
+ *  range, so the physician knows what to look for before reading. */
+function ResultCount({ results }: { results: ResultRow[] }) {
+  const outside = results.filter((row) => row.flag !== "normal").length
+  const total = `${results.length} ${results.length === 1 ? "result" : "results"}`
+  if (outside === 0) return <span>{total}, all within the lab's range</span>
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
+      <span>
+        {total},{" "}
+        <span className="font-semibold text-warning-foreground">
+          {outside} outside the lab's range
+        </span>
+      </span>
+    </span>
   )
 }
 
