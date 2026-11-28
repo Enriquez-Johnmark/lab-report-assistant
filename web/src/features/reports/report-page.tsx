@@ -1,4 +1,5 @@
 import {
+  ArrowRightIcon,
   ChevronLeftIcon,
   CircleAlertIcon,
   CircleCheckIcon,
@@ -38,7 +39,13 @@ import { actionLabel, flagLabel, sourceLabel } from "@/lib/labels"
 import { PatientPageLink } from "@/features/demo/patient-page-link"
 import { FhirSourceCard } from "@/features/reports/fhir-source"
 import { RejectDialog } from "@/features/reports/reject-dialog"
-import { useApprove, useReport, useSaveText, useTimeline } from "@/features/reports/queries"
+import {
+  useApprove,
+  useReport,
+  useReports,
+  useSaveText,
+  useTimeline,
+} from "@/features/reports/queries"
 
 /** One lab report: the lab's results beside the draft's explanations, the
  *  checks the draft failed, and the physician's actions. Every rule (who may
@@ -124,9 +131,15 @@ function DraftStatus({ report, isPhysician }: { report: LabReportDetail; isPhysi
         <Notice tone="approved">
           <CircleCheckIcon />
           <AlertTitle>Approved</AlertTitle>
-          <AlertDescription className="flex flex-col gap-2">
-            This exact text was approved on {formatDateTime(report.approved_at)}.
-            <PatientPageLink id={report.id} />
+          <AlertDescription className="flex flex-col gap-3">
+            <p className="mb-0!">
+              This exact text was approved on {formatDateTime(report.approved_at)}.{" "}
+              <NoticeState id={report.id} />
+            </p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <PatientPageLink id={report.id} />
+              {isPhysician ? <NextToReview id={report.id} /> : null}
+            </div>
           </AlertDescription>
         </Notice>
       ) : null}
@@ -181,6 +194,38 @@ function DraftStatus({ report, isPhysician }: { report: LabReportDetail; isPhysi
         </Notice>
       ) : null}
     </div>
+  )
+}
+
+/** Where the approved text's notice to the patient stands, from the
+ *  report's timeline: the latest of queued, not delivered and opened. */
+function NoticeState({ id }: { id: string }) {
+  const timeline = useTimeline(id)
+  const latest = timeline.data?.findLast((entry) => entry.action in noticeStates)
+  return latest ? noticeStates[latest.action] : null
+}
+
+const noticeStates: Record<string, string> = {
+  "lab_report.notice_queued": "A notice with a link to it is on its way to the patient.",
+  "lab_report.not_delivered": "There's no email address for this patient, so no notice was sent.",
+  "lab_report.opened": "The patient has opened it.",
+}
+
+/** After approving, the way to the next report waiting for a physician,
+ *  in the queue's order, so the physician needn't go back to the list. */
+function NextToReview({ id }: { id: string }) {
+  const reports = useReports()
+  const next = reports.data?.find((row) => row.status === "waiting" && row.id !== id)
+  if (!next) return null
+  return (
+    <Link
+      to={`/reports/${next.id}`}
+      aria-label={`Next to review: ${next.patient_name}, ${next.name}`}
+      className="inline-flex items-center gap-1 text-sm font-medium text-foreground underline underline-offset-4"
+    >
+      Next to review: {next.patient_name}
+      <ArrowRightIcon aria-hidden className="size-4" />
+    </Link>
   )
 }
 

@@ -73,11 +73,12 @@ function report(changes: Partial<DraftView> = {}): LabReportDetail {
 }
 
 /** The review page for `detail`, as the physician, with the API stubbed. */
-function show(detail: LabReportDetail) {
+function show(detail: LabReportDetail, more: Record<string, unknown> = {}) {
   const answers: Record<string, unknown> = {
     "/api/me": physician,
     "/api/lab-reports/lr1": detail,
     "/api/lab-reports/lr1/timeline": [],
+    ...more,
   }
   vi.stubGlobal(
     "fetch",
@@ -132,6 +133,55 @@ describe("ReportPage", () => {
     expect(
       screen.getByText("Approving sends the patient a notice with a link to this exact text.")
     ).toBeVisible()
+  })
+
+  it("says once approved where the notice is, and offers the next report to review", async () => {
+    const at = "2026-11-28T16:36:00Z"
+    show(
+      { ...report(), approved_at: at },
+      {
+        "/api/lab-reports/lr1/timeline": [
+          {
+            at,
+            actor: "dr.example@example.test",
+            action: "lab_report.approved",
+            lab_report: "lr1",
+            details: {},
+          },
+          {
+            at,
+            actor: "system",
+            action: "lab_report.notice_queued",
+            lab_report: "lr1",
+            details: {},
+          },
+        ],
+        "/api/lab-reports": [
+          {
+            id: "lr1",
+            name: "Basic metabolic panel",
+            patient_name: "Hana Quinto (made up)",
+            status: "queued",
+            imported_at: at,
+            approved_at: at,
+          },
+          {
+            id: "lr2",
+            name: "Lipid panel",
+            patient_name: "Iris Dizon (made up)",
+            status: "waiting",
+            imported_at: at,
+            approved_at: null,
+          },
+        ],
+      }
+    )
+    expect(
+      await screen.findByText(/A notice with a link to it is on its way to the patient\./)
+    ).toBeVisible()
+    expect(
+      await screen.findByRole("link", { name: "Next to review: Iris Dizon (made up), Lipid panel" })
+    ).toHaveAttribute("href", "/reports/lr2")
   })
 
   it("doesn't claim checks for text the physician wrote", async () => {
