@@ -21,6 +21,8 @@ test("a visitor enters as the physician, approves a draft, opens the patient's p
     .first()
     .getByRole("link")
     .click()
+  // The report's page, not the list's, before reading the patient's name.
+  await expect(page.getByRole("button", { name: "Approve this text" })).toBeVisible()
   const patient = (await page.getByRole("heading", { level: 1 }).textContent()) ?? ""
   await page.getByRole("button", { name: "Approve this text" }).click()
   await expect(page.getByText("This exact text was approved")).toBeVisible()
@@ -46,5 +48,5 @@ test("a visitor enters as the administrator and reads the activity log", async (
   await page.getByRole("button", { name: "Enter as the administrator" }).click()
   await expect(page.getByRole("heading", { name: "Lab reports" })).toBeVisible()
   await page.getByRole("link", { name: "Activity" }).click()
-  await expect(page.getByText("Imported").first()).toBeVisible()
+  await expect(page.getByRole("cell", { name: "Imported", exact: true }).first()).toBeVisible()
 })
