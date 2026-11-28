@@ -48,3 +48,26 @@ async fn l6_a_reset_makes_a_new_demo_clinic_with_the_30_reports_and_the_logins_p
     assert_eq!(reports.list(first).await.unwrap().len(), 30);
     assert_eq!(audit_count(&pool, first).await, first_log);
 }
+
+#[sqlx::test(migrator = "lab_report_assistant::MIGRATOR")]
+async fn l7_a_reset_within_the_cooldown_is_refused_saying_when_the_next_is_possible(pool: PgPool) {
+    let clock = clock();
+    let demo = Demo::new(pool.clone(), clock.clone(), Settings::default());
+    let first = demo.reset().await.unwrap();
+    let physician = demo.session(DemoPerson::Physician).await.unwrap();
+
+    clock.advance(time::Duration::minutes(3) + time::Duration::seconds(20));
+    let refused = demo.reset().await.unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "The demo was reset less than 10 minutes ago. The next reset is possible in 7 minutes."
+    );
+    // Nothing changed: the logins still enter the same clinic.
+    assert_eq!(demo.session(DemoPerson::Physician).await.unwrap(), physician);
+
+    clock.advance(time::Duration::minutes(6));
+    let refused = demo.reset().await.unwrap_err();
+    assert!(refused.to_string().ends_with("possible in 1 minute."), "{refused}");
+    clock.advance(time::Duration::minutes(1));
+    assert_ne!(demo.reset().await.unwrap(), first);
+}

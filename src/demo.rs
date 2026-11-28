@@ -13,6 +13,7 @@
 use std::sync::Arc;
 
 use sqlx::PgPool;
+use time::Duration;
 
 use crate::demo_data;
 use crate::engine::accounts::{AccountError, Accounts, LoginError, Logins};
@@ -36,11 +37,23 @@ pub const PHYSICIAN_NAME: &str = "Dr. Example";
 const RESET_LOCK: i64 = 0x6c61_625f_6465_6d6f;
 
 /// Demo mode's settings, from the environment.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Settings {
     /// The demo's FHIR server, loaded with the made-up reports; without one,
     /// or when it can't be reached, they come from the generator.
     pub fhir_server: Option<ServerAddress>,
+    /// The least time between two visitors' resets, for everyone (L7).
+    pub cooldown: Duration,
+}
+
+impl Default for Settings {
+    /// No FHIR server, and resets at most every 10 minutes.
+    fn default() -> Self {
+        Self {
+            fhir_server: None,
+            cooldown: Duration::minutes(10),
+        }
+    }
 }
 
 /// The two people a visitor can enter as.
@@ -67,6 +80,18 @@ pub enum DemoError {
     /// Logging a demo person in failed.
     #[error(transparent)]
     Login(#[from] LoginError),
+    /// The last reset was less than the cooldown ago (L7).
+    #[error(
+        "The demo was reset less than {} minutes ago. The next reset is possible in {}.",
+        .cooldown.whole_minutes(),
+        minutes(*.wait)
+    )]
+    TooSoon {
+        /// The cooldown.
+        cooldown: Duration,
+        /// How long until the next reset is possible.
+        wait: Duration,
+    },
     /// The engine wouldn't log a demo person in.
     #[error("the engine didn't log {0} in")]
     NotLoggedIn(String),
@@ -89,12 +114,23 @@ impl Demo {
         Self { pool, clock, settings }
     }
 
-    /// Gives the demo a fresh clinic, which the one-click logins then enter.
+    /// Gives the demo a fresh clinic, which the one-click logins then enter,
+    /// unless the last reset was less than the cooldown ago (L7).
     pub async fn reset(&self) -> Result<ClinicId, DemoError> {
         let mut tx = self.pool.begin().await?;
         sqlx::query!("select pg_advisory_xact_lock($1)", RESET_LOCK)
             .execute(&mut *tx)
             .await?;
+        let newest = sqlx::query_scalar!("select max(created_at) from demo_clinics")
+            .fetch_one(&mut *tx)
+            .await?;
+        let cooldown = self.settings.cooldown;
+        if let Some(wait) = newest
+            .map(|at| at + cooldown - self.clock.now())
+            .filter(|wait| wait.is_positive())
+        {
+            return Err(DemoError::TooSoon { cooldown, wait });
+        }
         let (clinic, physician, administrator) = self.new_clinic().await?;
         sqlx::query!(
             "insert into demo_clinics (tenant_id, physician_session, administrator_session, created_at)
@@ -182,5 +218,13 @@ impl Demo {
         let not_logged_in = || DemoError::NotLoggedIn(email.to_owned());
         let token = token.ok_or_else(not_logged_in)?;
         logins.log_in(&token).await?.ok_or_else(not_logged_in)
+    }
+}
+
+/// "7 minutes", rounded up, so the wait is never said to be shorter than it is.
+fn minutes(wait: Duration) -> String {
+    match (wait.whole_seconds() + 59) / 60 {
+        1 => "1 minute".to_owned(),
+        n => format!("{n} minutes"),
     }
 }
