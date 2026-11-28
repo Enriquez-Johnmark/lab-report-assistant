@@ -79,4 +79,19 @@ Questions skipped: delegated run.
 
 ## What the polish changed
 
-Each fix is its own commit on `main`; the list is in `git log` from `6dab98a`. The look (the phlebotomy tray, `docs/frontend.md`) is unchanged.
+Impeccable's `polish` playbook, in its order: broken or confusing paths first, then missing states, then hierarchy, layout and phone widths, then copy. The look (the phlebotomy tray, `docs/frontend.md`) is unchanged, and every rule stays in Rust; the pages only show more of what the API already returns.
+
+| Issue | What changed | Commits |
+|---|---|---|
+| 1. Checks invisible when they pass | "Passed every check" at the top of a draft by Claude or the template, naming what code checked; not on the physician's own text, which isn't put through the checks, and not once approved | `bf15abd`, `d9eb758`, `e61ef2c` |
+| 2. Blocked drafts | The failing result's row is tinted and says "Failed a check"; the notice ends with what can be done, and by whom | `67b7d27` |
+| 3. First run and the human decision | A line above the demo physician's queue: where to start, and that nothing reaches the patient until they approve; whole rows open their report and names look like links; "Approving sends the patient a notice with a link to this exact text" above the button; once approved, where the notice stands (on its way, not sent for want of an address, or opened), the patient's page as a button, and the next report to review; the physician's button leads the login page | `2a897f8`, `0e37e54`, `7aa2d44`, `3c9f2b9`, `5882700` |
+| 4. Activity on a phone | One block per entry on a phone; each person filters the log to their steps; a way to clear the filters | `4eb18fd` |
+| 5. Scanning | A count of results, and those outside the lab's range, under the patient's name | `737f995` |
+| Minor | The way back follows where the report was opened from; the lab-data description in two lines; the patient's value and the lab's range side by side on a phone; "Load the demo data" left out of demo mode | `4e9850e`, `b3917c0`, `023adb5`, `34ecee1` |
+
+Left as they were: the unit set in monospace with the value on the patient's page (the letter carries them as one string, shared with the PDF), the demo administrator's generated address in the header (the API has no name for it), and the patient's error pages, which have no letterhead (no clinic is known there).
+
+**Re-scored after the polish,** by the same single-context method: visibility of status 4, real-world match 3, control 3, consistency 3, error prevention 3, recognition 3, efficiency 3, minimalism 3, error recovery 4, help 3: **32/40, Good** (from 27).
+
+**Checks:** before each commit, `pnpm --dir web lint`, `typecheck`, `test` and `build` passed; for the patient's page, `cargo fmt --check`, clippy and `cargo nextest run --all-features --locked` (219 tests) too. The browser tests (`pnpm --dir web e2e`, 6 tests) passed against a usual server and a demo server. Every page was captured again at 1440×900 and 390×844 and looked at.
