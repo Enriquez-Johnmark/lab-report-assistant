@@ -6,6 +6,7 @@ import type { AuditView } from "@/api/generated/AuditView"
 import { activityKeys } from "@/app/query-keys"
 import { PageHeader } from "@/components/page-header"
 import { QueryError } from "@/components/query-error"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -38,6 +39,31 @@ export function ActivityPage() {
     const report = reports.data?.find((r) => r.id === id)
     return report ? `${report.patient_name} · ${report.name}` : "Open the report"
   }
+  // Each person's name filters the log to their steps.
+  const who = (actor: string) => {
+    const next = new URLSearchParams(params)
+    next.set("actor", actor)
+    return (
+      <Link
+        to={{ search: `?${next.toString()}` }}
+        aria-label={`Show only ${actor}'s steps`}
+        className="underline decoration-input underline-offset-4 hover:decoration-foreground"
+      >
+        {actor}
+      </Link>
+    )
+  }
+  const what = (entry: AuditView) =>
+    entry.lab_report ? (
+      <Link
+        to={`/reports/${entry.lab_report}`}
+        className="underline decoration-input underline-offset-4 hover:decoration-foreground"
+      >
+        {reportName(entry.lab_report)}
+      </Link>
+    ) : (
+      <span className="text-muted-foreground">{fetchSummary(entry.details)}</span>
+    )
   const setFilter = (name: string, value: string) =>
     setParams((old) => {
       const next = new URLSearchParams(old)
@@ -62,7 +88,9 @@ export function ActivityPage() {
             type="email"
             spellCheck={false}
             placeholder="dr.example@example.test…"
+            key={actor}
             defaultValue={actor}
+            className="w-full sm:w-80"
             onBlur={(event) => setFilter("actor", event.target.value.trim())}
             onKeyDown={(event) => {
               if (event.key === "Enter") setFilter("actor", event.currentTarget.value.trim())
@@ -86,6 +114,16 @@ export function ActivityPage() {
             ))}
           </NativeSelect>
         </div>
+        {actor || action ? (
+          <Button
+            variant="ghost"
+            className="self-end"
+            render={<Link to="/activity" />}
+            nativeButton={false}
+          >
+            Clear the filters
+          </Button>
+        ) : null}
       </div>
       {activity.isPending ? (
         <Skeleton className="h-64 w-full" />
@@ -97,39 +135,48 @@ export function ActivityPage() {
         </p>
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>When</TableHead>
-                <TableHead>Step</TableHead>
-                <TableHead>Who</TableHead>
-                <TableHead>Lab report</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {activity.data.map((entry, index) => (
-                <TableRow key={`${entry.at}-${index}`}>
-                  <TableCell className="min-w-32 whitespace-normal text-muted-foreground tabular-nums sm:whitespace-nowrap">
-                    {formatDateTime(entry.at)}
-                  </TableCell>
-                  <TableCell>{actionLabel(entry.action)}</TableCell>
-                  <TableCell>{entry.actor}</TableCell>
-                  <TableCell className="min-w-64 whitespace-normal">
-                    {entry.lab_report ? (
-                      <Link
-                        to={`/reports/${entry.lab_report}`}
-                        className="underline-offset-4 hover:underline"
-                      >
-                        {reportName(entry.lab_report)}
-                      </Link>
-                    ) : (
-                      <span className="text-muted-foreground">{fetchSummary(entry.details)}</span>
-                    )}
-                  </TableCell>
+          <div className="hidden md:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>When</TableHead>
+                  <TableHead>Step</TableHead>
+                  <TableHead>Who</TableHead>
+                  <TableHead>Lab report</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {activity.data.map((entry, index) => (
+                  <TableRow key={`${entry.at}-${index}`}>
+                    <TableCell className="text-muted-foreground tabular-nums">
+                      {formatDateTime(entry.at)}
+                    </TableCell>
+                    <TableCell>{actionLabel(entry.action)}</TableCell>
+                    <TableCell>{who(entry.actor)}</TableCell>
+                    <TableCell className="min-w-64 whitespace-normal">{what(entry)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          {/* On a phone, one block per entry, so who and which report stay on
+              screen rather than off to the right of a table. */}
+          <ol className="flex flex-col divide-y text-sm md:hidden">
+            {activity.data.map((entry, index) => (
+              <li key={`${entry.at}-${index}`} className="flex flex-col gap-1 px-4 py-3">
+                <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="font-semibold">{actionLabel(entry.action)}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {formatDateTime(entry.at)}
+                  </span>
+                </span>
+                <span className="min-w-0 break-words">{what(entry)}</span>
+                <span className="min-w-0 break-words text-muted-foreground">
+                  by {who(entry.actor)}
+                </span>
+              </li>
+            ))}
+          </ol>
         </div>
       )}
     </>
