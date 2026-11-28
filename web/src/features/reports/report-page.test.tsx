@@ -182,6 +182,8 @@ describe("ReportPage", () => {
     expect(
       await screen.findByRole("link", { name: "Next to review: Iris Dizon (made up), Lipid panel" })
     ).toHaveAttribute("href", "/reports/lr2")
+    // The approval supersedes the checks' band; the timeline keeps the pass.
+    expect(screen.queryByText("Passed every check")).toBeNull()
   })
 
   it("counts the results outside the lab's range under the patient's name", async () => {

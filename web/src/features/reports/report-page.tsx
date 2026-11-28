@@ -174,8 +174,12 @@ function DraftStatus({ report, isPhysician }: { report: LabReportDetail; isPhysi
       ) : null}
       {/* The same rule as the timeline's "Passed every check": a draft by
           Claude or the template with no failed check. The physician's own
-          text is never put through the model's checks. */}
-      {draft.source !== "physician" && draft.failures.length === 0 && !draft.rejected ? (
+          text is never put through the model's checks. Once approved, the
+          approval says what matters and the timeline keeps the pass. */}
+      {draft.source !== "physician" &&
+      draft.failures.length === 0 &&
+      !draft.rejected &&
+      !report.approved_at ? (
         <Notice tone="passed">
           <ShieldCheckIcon />
           <AlertTitle>Passed every check</AlertTitle>
