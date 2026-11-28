@@ -7,6 +7,7 @@ import type { ResultRow } from "@/api/generated/ResultRow"
 import { useMe } from "@/app/queries"
 import { PageHeader } from "@/components/page-header"
 import { PanelName } from "@/components/panel-cap"
+import { RangeBar } from "@/components/range-bar"
 import { QueryError } from "@/components/query-error"
 import { SaveError } from "@/components/save-error"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -175,7 +176,8 @@ function Notice({
 
 /** The lab's values (from the lab data, never the model) beside each
  *  explanation: a table on wider screens, one block per result on a phone.
- *  Values outside the lab's range are set in bold, beside their flag. */
+ *  Each value sits on its range bar; one outside the lab's range is set in
+ *  bold amber, beside its flag in words. */
 function ResultsTable({ report }: { report: LabReportDetail }) {
   const explanation = (result: string) =>
     report.draft?.explanations.find((e) => e.result === result)?.text
@@ -188,10 +190,22 @@ function ResultsTable({ report }: { report: LabReportDetail }) {
       <Badge variant="warning">{flagLabel(row.flag)}</Badge>
     )
   const value = (row: ResultRow) => (
-    <span className={cn("tabular-nums", row.flag !== "normal" && "font-semibold")}>
-      {row.value} {row.unit}
+    <span className="whitespace-nowrap">
+      <span
+        className={cn(
+          "font-mono tabular-nums",
+          row.flag !== "normal" && "font-bold text-warning-foreground"
+        )}
+      >
+        {row.value}
+      </span>{" "}
+      <span className="text-xs text-muted-foreground">{row.unit}</span>
     </span>
   )
+  const bar = (row: ResultRow, className?: string) =>
+    row.bar ? (
+      <RangeBar bar={row.bar} outside={row.flag !== "normal"} className={className} />
+    ) : null
   return (
     <>
       <div className="hidden md:block">
@@ -200,7 +214,7 @@ function ResultsTable({ report }: { report: LabReportDetail }) {
             <TableRow className="hover:bg-transparent">
               <TableHead>Test</TableHead>
               <TableHead className="text-right">Result</TableHead>
-              <TableHead>Lab's range</TableHead>
+              <TableHead className="w-48">Lab's range</TableHead>
               <TableHead className="min-w-64">Explanation for the patient</TableHead>
             </TableRow>
           </TableHeader>
@@ -210,8 +224,9 @@ function ResultsTable({ report }: { report: LabReportDetail }) {
                 <TableCell className="py-3 font-medium whitespace-normal">{row.test}</TableCell>
                 <TableCell className="py-3 text-right">{value(row)}</TableCell>
                 <TableCell className="py-3 whitespace-normal">
-                  <span className="tabular-nums">{row.range}</span>
-                  <div className="mt-1">{flag(row)}</div>
+                  <span className="font-mono text-xs tabular-nums">{row.range}</span>
+                  {bar(row, "my-1.5")}
+                  <div>{flag(row)}</div>
                 </TableCell>
                 <TableCell className="py-3 leading-relaxed whitespace-normal">
                   {explanation(row.result) ?? "—"}
@@ -228,9 +243,11 @@ function ResultsTable({ report }: { report: LabReportDetail }) {
               <span className="font-medium">{row.test}</span>
               {value(row)}
             </div>
+            {bar(row)}
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span>
-                Lab's range <span className="text-foreground tabular-nums">{row.range}</span>
+                Lab's range{" "}
+                <span className="font-mono text-foreground tabular-nums">{row.range}</span>
               </span>
               {flag(row)}
             </div>
