@@ -28,7 +28,7 @@ family=$($bin clinic add --name "Example Family Clinic" --email admin@family.exa
 $bin clinic add-physician --clinic "$family" --email dr.family@family.example.test --name "Dr. Family" >/dev/null
 # The first clinic's FHIR server (M8): HAPI FHIR on this computer, holding the
 # 30 made-up reports. Loading them again changes nothing.
-fhir=http://127.0.0.1:8090/fhir
+fhir="${FHIR_URL:-http://127.0.0.1:8090/fhir}"
 curl -sf "$fhir/metadata" >/dev/null || docker compose --profile fhir up -d hapi
 for _ in $(seq 1 90); do curl -sf "$fhir/metadata" >/dev/null && break; sleep 2; done
 curl -sf "$fhir/metadata" >/dev/null || { echo "HAPI FHIR didn't start at $fhir" >&2; exit 1; }
