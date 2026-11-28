@@ -201,28 +201,18 @@ fn letter_page(letter: &Letter, token: &str) -> String {
 
 /// The letter as a PDF download, never cached: it holds health information.
 pub(super) fn pdf_response(letter: &Letter) -> Response {
-    match crate::pdf::render(letter) {
-        Ok(bytes) => (
-            [
-                (axum::http::header::CONTENT_TYPE, "application/pdf"),
-                (
-                    axum::http::header::CONTENT_DISPOSITION,
-                    "attachment; filename=\"lab-report.pdf\"",
-                ),
-                (axum::http::header::CACHE_CONTROL, "no-store"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(err) => {
-            tracing::error!(%err, "making the PDF failed");
-            message(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Something went wrong",
-                "Please try again in a moment.",
-            )
-        }
-    }
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, "application/pdf"),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                "attachment; filename=\"lab-report.pdf\"",
+            ),
+            (axum::http::header::CACHE_CONTROL, "no-store"),
+        ],
+        crate::pdf::render(letter),
+    )
+        .into_response()
 }
 
 /// Where the value sits against the lab's range, drawn: the range as a band,

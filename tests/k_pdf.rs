@@ -124,23 +124,26 @@ impl Setup {
     }
 }
 
-/// The text a PDF draws, line by line: each `<hex> Tj` string, decoded from
-/// the built-in font's single-byte WinAnsi encoding.
+/// The text a PDF draws, line by line: each string it shows, read back by
+/// printpdf's own parser, which decodes the built-in font's WinAnsi.
 fn pdf_text(pdf: &[u8]) -> Vec<String> {
-    let content = String::from_utf8_lossy(pdf);
-    let mut lines = Vec::new();
-    let mut rest = content.as_ref();
-    while let Some(end) = rest.find("> Tj") {
-        let start = rest[..end].rfind('<').unwrap();
-        let hex = &rest[start + 1..end];
-        let bytes: Vec<u8> = (0..hex.len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
-            .collect();
-        lines.push(printpdf::lopdf::Document::decode_text(Some("WinAnsiEncoding"), &bytes));
-        rest = &rest[end + 4..];
-    }
-    lines
+    let doc = printpdf::PdfDocument::parse(pdf, &printpdf::PdfParseOptions::default(), &mut Vec::new()).unwrap();
+    doc.pages
+        .iter()
+        .flat_map(|page| &page.ops)
+        .filter_map(|op| match op {
+            printpdf::Op::ShowText { items } => Some(
+                items
+                    .iter()
+                    .filter_map(|item| match item {
+                        printpdf::TextItem::Text(text) => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .collect::<String>(),
+            ),
+            _ => None,
+        })
+        .collect()
 }
 
 /// All the PDF's text as one string, lines joined by spaces, so a wrapped

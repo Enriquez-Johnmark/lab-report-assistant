@@ -4,7 +4,8 @@
 //! text is the letter's, word for word.
 
 use printpdf::{
-    BuiltinFont, Color, IndirectFontRef, Line, Mm, PdfDocument, PdfLayerReference, Point, Rect, Rgb, path::PaintMode,
+    BuiltinFont, Color, Line, LinePoint, Mm, Op, PaintMode, PdfDocument, PdfFontHandle, PdfPage, PdfSaveOptions, Point,
+    Pt, Rect, Rgb, TextItem,
 };
 
 use crate::letter::Letter;
@@ -16,17 +17,8 @@ const BOTTOM: f32 = 22.0;
 const COLUMNS: [(f32, f32); 4] = [(18.0, 38.0), (58.0, 28.0), (88.0, 32.0), (122.0, 70.0)];
 
 /// The letter as PDF bytes.
-pub fn render(letter: &Letter) -> Result<Vec<u8>, printpdf::Error> {
-    let (doc, page, layer) = PdfDocument::new("Your lab report", Mm(PAGE.0), Mm(PAGE.1), "Report");
-    let fonts = Fonts {
-        regular: doc.add_builtin_font(BuiltinFont::Helvetica)?,
-        bold: doc.add_builtin_font(BuiltinFont::HelveticaBold)?,
-    };
-    let mut pen = Pen {
-        layer: doc.get_page(page).get_layer(layer),
-        y: PAGE.1 - MARGIN,
-        fonts,
-    };
+pub fn render(letter: &Letter) -> Vec<u8> {
+    let mut pen = Pen::new();
     // The demo note, then the clinic's name across the top above a teal rule.
     pen.fill(MARGIN, pen.y - 8.0, PAGE.0 - MARGIN, pen.y, AMBER);
     pen.text(
@@ -63,7 +55,7 @@ pub fn render(letter: &Letter) -> Result<Vec<u8>, printpdf::Error> {
         let lines = cells.iter().map(Vec::len).max().unwrap_or(1).max(2);
         let height = lines as f32 * 4.6 + 3.5;
         if pen.y - height < BOTTOM {
-            pen = pen.next_page(&doc, &continued);
+            pen.next_page(&continued);
             header(&mut pen);
         }
         let top = pen.y - 4.0;
@@ -87,14 +79,14 @@ pub fn render(letter: &Letter) -> Result<Vec<u8>, printpdf::Error> {
     }
     pen.y -= 6.0;
     if pen.y < BOTTOM + 10.0 {
-        pen = pen.next_page(&doc, &continued);
+        pen.next_page(&continued);
     }
     let close = format!(
         "Questions? Contact {}. This report explains your results; it doesn't diagnose anything.",
         letter.clinic
     );
     pen.paragraph(&close, MARGIN, PAGE.0 - 2.0 * MARGIN, 9.0, false, MUTED);
-    doc.save_to_bytes()
+    pen.finish()
 }
 
 /// The table's headings, as on a printed lab report.
@@ -116,36 +108,68 @@ const AMBER: (f32, f32, f32) = (0.98, 0.94, 0.85);
 const WARN: (f32, f32, f32) = (0.36, 0.22, 0.0);
 const RULE: (f32, f32, f32) = (0.89, 0.87, 0.84);
 
-struct Fonts {
-    regular: IndirectFontRef,
-    bold: IndirectFontRef,
-}
-
 /// Where the next line goes, on which page.
 struct Pen {
-    layer: PdfLayerReference,
+    /// The finished pages.
+    pages: Vec<PdfPage>,
+    /// What is drawn on the page being written.
+    ops: Vec<Op>,
     /// From the bottom of the page, in mm.
     y: f32,
-    fonts: Fonts,
 }
 
 impl Pen {
-    /// A new page, headed by `heading`.
-    fn next_page(self, doc: &printpdf::PdfDocumentReference, heading: &str) -> Self {
-        let (page, layer) = doc.add_page(Mm(PAGE.0), Mm(PAGE.1), "Report");
-        let pen = Self {
-            layer: doc.get_page(page).get_layer(layer),
+    fn new() -> Self {
+        Self {
+            pages: Vec::new(),
+            ops: Vec::new(),
             y: PAGE.1 - MARGIN,
-            fonts: self.fonts,
-        };
-        pen.text(heading, MARGIN, pen.y, 8.0, false, MUTED);
-        Self { y: pen.y - 8.0, ..pen }
+        }
     }
 
-    fn text(&self, text: &str, x: f32, y: f32, size: f32, bold: bool, color: (f32, f32, f32)) {
-        self.layer.set_fill_color(rgb(color));
-        let font = if bold { &self.fonts.bold } else { &self.fonts.regular };
-        self.layer.use_text(printable(text), size, Mm(x), Mm(y), font);
+    /// Ends the page and starts a new one, headed by `heading`.
+    fn next_page(&mut self, heading: &str) {
+        self.end_page();
+        self.y = PAGE.1 - MARGIN;
+        self.text(heading, MARGIN, self.y, 8.0, false, MUTED);
+        self.y -= 8.0;
+    }
+
+    fn end_page(&mut self) {
+        let ops = std::mem::take(&mut self.ops);
+        self.pages.push(PdfPage::new(Mm(PAGE.0), Mm(PAGE.1), ops));
+    }
+
+    /// The document's bytes. The built-in fonts can't fail to save, and the
+    /// text is already in their encoding, so there are no warnings to act on.
+    fn finish(mut self) -> Vec<u8> {
+        self.end_page();
+        let mut doc = PdfDocument::new("Your lab report");
+        doc.with_pages(self.pages);
+        doc.save(&PdfSaveOptions::default(), &mut Vec::new())
+    }
+
+    fn text(&mut self, text: &str, x: f32, y: f32, size: f32, bold: bool, color: (f32, f32, f32)) {
+        let font = if bold {
+            BuiltinFont::HelveticaBold
+        } else {
+            BuiltinFont::Helvetica
+        };
+        self.ops.extend([
+            Op::StartTextSection,
+            Op::SetFillColor { col: rgb(color) },
+            Op::SetFont {
+                font: PdfFontHandle::Builtin(font),
+                size: Pt(size),
+            },
+            Op::SetTextCursor {
+                pos: Point::new(Mm(x), Mm(y)),
+            },
+            Op::ShowText {
+                items: vec![TextItem::Text(printable(text))],
+            },
+            Op::EndTextSection,
+        ]);
     }
 
     /// `text` wrapped to `width`, from the pen down.
@@ -157,23 +181,32 @@ impl Pen {
         self.y -= 1.5;
     }
 
-    fn rule(&self, color: (f32, f32, f32), thickness: f32) {
-        self.layer.set_outline_color(rgb(color));
-        self.layer.set_outline_thickness(thickness);
-        self.layer.add_line(Line {
-            points: vec![
-                (Point::new(Mm(MARGIN), Mm(self.y)), false),
-                (Point::new(Mm(PAGE.0 - MARGIN), Mm(self.y)), false),
-            ],
+    fn rule(&mut self, color: (f32, f32, f32), thickness: f32) {
+        let point = |x: f32| LinePoint {
+            p: Point::new(Mm(x), Mm(self.y)),
+            bezier: false,
+        };
+        let line = Line {
+            points: vec![point(MARGIN), point(PAGE.0 - MARGIN)],
             is_closed: false,
-        });
+        };
+        self.ops.extend([
+            Op::SetOutlineColor { col: rgb(color) },
+            Op::SetOutlineThickness { pt: Pt(thickness) },
+            Op::DrawLine { line },
+        ]);
     }
 
-    fn fill(&self, left: f32, bottom: f32, right: f32, top: f32, color: (f32, f32, f32)) {
-        self.layer.set_fill_color(rgb(color));
-        let mut rect = Rect::new(Mm(left), Mm(bottom), Mm(right), Mm(top));
-        rect.mode = PaintMode::Fill;
-        self.layer.add_rect(rect);
+    fn fill(&mut self, left: f32, bottom: f32, right: f32, top: f32, color: (f32, f32, f32)) {
+        let mut rectangle = Rect::from_xywh(
+            Mm(left).into(),
+            Mm(bottom).into(),
+            Mm(right - left).into(),
+            Mm(top - bottom).into(),
+        );
+        rectangle.mode = Some(PaintMode::Fill);
+        self.ops
+            .extend([Op::SetFillColor { col: rgb(color) }, Op::DrawRectangle { rectangle }]);
     }
 }
 
@@ -182,14 +215,13 @@ fn rgb((r, g, b): (f32, f32, f32)) -> Color {
 }
 
 /// `text` as the built-in font can draw it. It speaks WinAnsi only, and
-/// printpdf silently drops any character outside it, which would change the
-/// approved text (K2); so a missing character becomes its nearest
-/// equivalent, or a visible "?", never nothing.
+/// printpdf would write any character outside it as "?", which would change
+/// the approved text (K2); so a missing character becomes its nearest
+/// equivalent first, and only then a visible "?", never nothing.
 fn printable(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        let mut one = [0; 4];
-        if !printpdf::lopdf::Document::encode_text(Some("WinAnsiEncoding"), c.encode_utf8(&mut one)).is_empty() {
+        if (0x20..=0xFF).any(|code| printpdf::win_ansi_char(code) == c) {
             out.push(c);
             continue;
         }
