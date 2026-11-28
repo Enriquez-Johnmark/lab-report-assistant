@@ -58,6 +58,8 @@ docker compose up -d
 docker compose ps
 ```
 
+If a download stops with "429 Too Many Requests", Docker Hub is limiting downloads from that address for a while; wait a few minutes and run `docker compose up -d` again.
+
 The first start takes a few minutes: each demo waits for its FHIR server, loads its made-up clinic, and makes its first demo.
 
 ## Connect the addresses (Cloudflare)
@@ -87,4 +89,4 @@ docker compose pull && docker compose up -d   # update to the newest images
 docker compose restart care-messages-app      # restart one demo
 ```
 
-Each demo resets itself every night and on its Reset demo button; nothing on the server needs backing up, because all data is made up and rebuilt on reset.
+In a rehearsal with all four demos, the whole server used about 4 GB of the 8 GB. Each demo resets itself every night and on its Reset demo button; nothing on the server needs backing up, because all data is made up and rebuilt on reset.

@@ -16,7 +16,9 @@ x-fhir: &fhir
   restart: unless-stopped
   environment:
     JAVA_TOOL_OPTIONS: -Xmx768m
-  mem_limit: 1g
+  # The Java heap is capped at 768 MB; the rest is room for the JVM itself
+  # (one FHIR server used 963 MB in a rehearsal with all four demos).
+  mem_limit: 1280m
 
 services:
   postgres:
