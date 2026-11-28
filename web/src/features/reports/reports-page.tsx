@@ -188,7 +188,7 @@ export function ReportsPage() {
                   const status = statusLabel(report.status)
                   return (
                     <TableRow key={report.id}>
-                      <TableCell className="font-medium">
+                      <TableCell className="font-medium whitespace-normal">
                         <Link
                           to={`/reports/${report.id}`}
                           state={isSentView ? { from: "sent" } : undefined}
