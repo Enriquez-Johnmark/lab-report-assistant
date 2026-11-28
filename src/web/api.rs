@@ -29,6 +29,7 @@ use crate::fhir::Flag;
 use crate::fhir_server::{FetchError, FetchOutcome, FhirServers};
 use crate::lab_reports::{ImportError, LabReportId};
 use crate::letter::{Approved, approved_letter};
+use crate::range_bar::{RangeBar, range_bar};
 use crate::review::{AuditEntry, MAX_MODEL_DRAFTS, ReviewError};
 
 pub(super) fn routes() -> Router<AppState> {
@@ -383,6 +384,8 @@ pub struct ResultRow {
     pub range: String,
     /// `low`, `normal` or `high`.
     pub flag: Flag,
+    /// Where the value sits against the range, to draw; none without a range.
+    pub bar: Option<RangeBar>,
 }
 
 /// One explanation, with the test it explains.
@@ -461,14 +464,16 @@ async fn detail(
     let rows = table(&report.results);
     let results = rows
         .into_iter()
+        .zip(&report.results)
         .enumerate()
-        .map(|(position, row)| ResultRow {
+        .map(|(position, (row, stored))| ResultRow {
             result: crate::drafting::result_id(position),
             test: row.test,
             value: row.value,
             unit: row.unit,
             range: row.range,
             flag: row.flag,
+            bar: range_bar(stored.value, stored.low, stored.high),
         })
         .collect::<Vec<_>>();
     let draft = draft.map(|draft| DraftView {

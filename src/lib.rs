@@ -18,6 +18,7 @@ pub mod letter;
 pub mod made_up;
 pub mod model;
 pub mod pdf;
+pub mod range_bar;
 pub mod review;
 pub mod web;
 
