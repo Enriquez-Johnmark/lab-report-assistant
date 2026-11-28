@@ -108,6 +108,24 @@ describe("ReportPage", () => {
     expect(screen.getByText(/no numbers in the words/)).toBeVisible()
   })
 
+  it("marks a blocked draft's failing result and says what can be done", async () => {
+    show(
+      report({
+        blocked: true,
+        failures: ["Creatinine: the text puts the value on another side of the lab's range"],
+      })
+    )
+    await screen.findByText("This draft failed a check, so it can't be approved")
+    expect(
+      screen.getByText("Edit it, write it by hand, or ask for a new draft.")
+    ).toBeInTheDocument()
+    // Once in the table and once in the phone's list, on Creatinine's row only.
+    const marks = screen.getAllByText("Failed a check")
+    expect(marks).toHaveLength(2)
+    for (const mark of marks) expect(mark.closest("tr, li")).toHaveTextContent("Creatinine")
+    expect(screen.queryByText("Passed every check")).toBeNull()
+  })
+
   it("doesn't claim checks for text the physician wrote", async () => {
     show(report({ source: "physician" }))
     await screen.findByText(/Written by the physician/)

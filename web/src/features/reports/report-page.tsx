@@ -67,7 +67,7 @@ export function ReportPage() {
       {/* The report sheet: the draft's state, the lab's values beside the
           explanations, and what the physician can do with them. */}
       <section aria-label="Report" className="overflow-hidden rounded-lg border bg-card">
-        <DraftStatus report={data} />
+        <DraftStatus report={data} isPhysician={isPhysician} />
         {mode === "read" ? (
           <ResultsTable report={data} />
         ) : (
@@ -91,7 +91,7 @@ export function ReportPage() {
   )
 }
 
-function DraftStatus({ report }: { report: LabReportDetail }) {
+function DraftStatus({ report, isPhysician }: { report: LabReportDetail; isPhysician: boolean }) {
   const draft = report.draft
   if (!draft) {
     return (
@@ -162,6 +162,7 @@ function DraftStatus({ report }: { report: LabReportDetail }) {
                 <li key={failure}>{failure}</li>
               ))}
             </ul>
+            <p className="mt-1 text-foreground">{nextSteps(isPhysician, report.new_drafts_left)}</p>
           </AlertDescription>
         </Notice>
       ) : null}
@@ -181,6 +182,17 @@ function DraftStatus({ report }: { report: LabReportDetail }) {
       ) : null}
     </div>
   )
+}
+
+/** What can be done with a blocked draft, and by whom. */
+function nextSteps(isPhysician: boolean, draftsLeft: number) {
+  if (isPhysician)
+    return draftsLeft > 0
+      ? "Edit it, write it by hand, or ask for a new draft."
+      : "Edit it or write it by hand."
+  return draftsLeft > 0
+    ? "A physician can edit it, write it by hand, or ask for a new draft."
+    : "A physician can edit it or write it by hand."
 }
 
 /** A notice inside the report sheet: a tinted band, not a bordered box
@@ -238,6 +250,16 @@ function ResultsTable({ report }: { report: LabReportDetail }) {
       <span className="text-xs text-muted-foreground">{row.unit}</span>
     </span>
   )
+  // A failed check names its test first ("Creatinine: …"), so its row is
+  // marked, in words as well as red, where the physician reads it.
+  const failed = (row: ResultRow) =>
+    report.draft?.failures.some((failure) => failure.startsWith(`${row.test}: `)) ?? false
+  const failedMark = (
+    <span className="mt-1 flex items-center gap-1 text-xs font-medium text-destructive">
+      <CircleAlertIcon aria-hidden className="size-3.5" />
+      Failed a check
+    </span>
+  )
   const bar = (row: ResultRow, className?: string) =>
     row.bar ? (
       <RangeBar bar={row.bar} outside={row.flag !== "normal"} className={className} />
@@ -256,8 +278,17 @@ function ResultsTable({ report }: { report: LabReportDetail }) {
           </TableHeader>
           <TableBody>
             {report.results.map((row) => (
-              <TableRow key={row.result} className="align-top hover:bg-transparent">
-                <TableCell className="py-3 font-medium whitespace-normal">{row.test}</TableCell>
+              <TableRow
+                key={row.result}
+                className={cn(
+                  "align-top hover:bg-transparent",
+                  failed(row) && "bg-destructive/[0.04] hover:bg-destructive/[0.04]"
+                )}
+              >
+                <TableCell className="py-3 font-medium whitespace-normal">
+                  {row.test}
+                  {failed(row) ? failedMark : null}
+                </TableCell>
                 <TableCell className="py-3 text-right">{value(row)}</TableCell>
                 <TableCell className="py-3 whitespace-normal">
                   <span className="text-xs tabular-nums">{row.range}</span>
@@ -274,9 +305,15 @@ function ResultsTable({ report }: { report: LabReportDetail }) {
       </div>
       <ul className="flex flex-col divide-y md:hidden">
         {report.results.map((row) => (
-          <li key={row.result} className="flex flex-col gap-2 px-4 py-4">
+          <li
+            key={row.result}
+            className={cn("flex flex-col gap-2 px-4 py-4", failed(row) && "bg-destructive/[0.04]")}
+          >
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <span className="font-medium">{row.test}</span>
+              <span className="font-medium">
+                {row.test}
+                {failed(row) ? failedMark : null}
+              </span>
               {value(row)}
             </div>
             {bar(row)}
