@@ -113,7 +113,7 @@ function DraftStatus({ report }: { report: LabReportDetail }) {
         </Notice>
       ) : null}
       {report.approved_at ? (
-        <Notice tone="info">
+        <Notice tone="approved">
           <CircleCheckIcon />
           <AlertTitle>Approved</AlertTitle>
           <AlertDescription>
@@ -158,15 +158,18 @@ function Notice({
   tone,
   children,
 }: {
-  tone: "info" | "failed" | "caution"
+  tone: "info" | "approved" | "failed" | "caution"
   children: React.ReactNode
 }) {
+  // Amber is kept for values outside the range, so a caution about wording
+  // is an outlined band in the sheet's own ink.
   const styles = {
     info: "border-0 bg-muted",
+    approved: "border-0 bg-success/[0.08] *:[svg]:text-success",
     failed: "border-0 bg-destructive/[0.06]",
-    caution: "border-0 bg-warning/10",
+    caution: "border-input bg-background",
   } as const
-  const variant = tone === "failed" ? "destructive" : tone === "caution" ? "warning" : "default"
+  const variant = tone === "failed" ? "destructive" : "default"
   return (
     <Alert variant={variant} className={styles[tone]}>
       {children}
@@ -212,7 +215,7 @@ function ResultsTable({ report }: { report: LabReportDetail }) {
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead>Test</TableHead>
+              <TableHead className="w-44">Test</TableHead>
               <TableHead className="text-right">Result</TableHead>
               <TableHead className="w-48">Lab's range</TableHead>
               <TableHead className="min-w-64">Explanation for the patient</TableHead>
@@ -224,7 +227,7 @@ function ResultsTable({ report }: { report: LabReportDetail }) {
                 <TableCell className="py-3 font-medium whitespace-normal">{row.test}</TableCell>
                 <TableCell className="py-3 text-right">{value(row)}</TableCell>
                 <TableCell className="py-3 whitespace-normal">
-                  <span className="font-mono text-xs tabular-nums">{row.range}</span>
+                  <span className="text-xs tabular-nums">{row.range}</span>
                   {bar(row, "my-1.5")}
                   <div>{flag(row)}</div>
                 </TableCell>
@@ -246,8 +249,7 @@ function ResultsTable({ report }: { report: LabReportDetail }) {
             {bar(row)}
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span>
-                Lab's range{" "}
-                <span className="font-mono text-foreground tabular-nums">{row.range}</span>
+                Lab's range <span className="text-foreground tabular-nums">{row.range}</span>
               </span>
               {flag(row)}
             </div>
@@ -373,15 +375,20 @@ function Timeline({ id }: { id: string }) {
       ) : timeline.isError ? (
         <QueryError error={timeline.error} />
       ) : (
-        <ol className="flex flex-col gap-2 text-sm">
+        <ol className="flex flex-col gap-3 text-sm sm:gap-2">
           {timeline.data.map((entry, index) => (
-            <li key={`${entry.at}-${index}`} className="flex flex-wrap gap-x-3">
+            <li
+              key={`${entry.at}-${index}`}
+              className="grid gap-x-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]"
+            >
               <span className="text-muted-foreground tabular-nums">{formatDateTime(entry.at)}</span>
-              <span className="font-medium">{actionLabel(entry.action)}</span>
-              <span className="text-muted-foreground">by {entry.actor}</span>
-              {typeof entry.details.detail === "string" ? (
-                <span>{entry.details.detail}</span>
-              ) : null}
+              <span className="flex flex-wrap gap-x-2">
+                <span className="font-semibold">{actionLabel(entry.action)}</span>
+                <span className="text-muted-foreground">by {entry.actor}</span>
+                {typeof entry.details.detail === "string" ? (
+                  <span>{entry.details.detail}</span>
+                ) : null}
+              </span>
             </li>
           ))}
         </ol>
