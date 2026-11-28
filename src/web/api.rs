@@ -162,7 +162,7 @@ impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for ApiJson<T> {
 }
 
 /// A lab report's ID from the path; a malformed one is "not found".
-struct ReportPath(LabReportId);
+pub(super) struct ReportPath(pub(super) LabReportId);
 
 impl<S: Send + Sync> FromRequestParts<S> for ReportPath {
     type Rejection = ApiError;
@@ -174,7 +174,7 @@ impl<S: Send + Sync> FromRequestParts<S> for ReportPath {
 }
 
 /// The logged-in person; 401 without a live session (F1).
-struct ApiMember(Session);
+pub(super) struct ApiMember(pub(super) Session);
 
 impl FromRequestParts<AppState> for ApiMember {
     type Rejection = ApiError;

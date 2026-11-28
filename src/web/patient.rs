@@ -128,9 +128,10 @@ async fn open(state: &AppState, token: &str, view: View) -> Result<Response, sql
     };
     if view == View::Gate {
         let body = format!(
-            "<p class=\"demo\">Made-up demo: not a real patient</p>\n{}\n<h1>Your lab report is ready</h1>\n\
+            "{}\n{}\n<h1>Your lab report is ready</h1>\n\
              <p>Your physician has reviewed it. Open it to read your results and what each one means.</p>\n\
              <form method=\"post\"><button type=\"submit\">Show my report</button></form>",
+            banner(state),
             letterhead(&found.clinic_name)
         );
         return Ok((StatusCode::OK, document("Your lab report", &body)).into_response());
@@ -155,13 +156,24 @@ async fn open(state: &AppState, token: &str, view: View) -> Result<Response, sql
     }
     Ok((
         StatusCode::OK,
-        document("Your lab report", &letter_page(&letter, token)),
+        document("Your lab report", &letter_page(&banner(state), &letter, token)),
     )
         .into_response())
 }
 
-/// The letter as a page, with the button that downloads it as a PDF.
-fn letter_page(letter: &Letter, token: &str) -> String {
+/// The banner across the top: in demo mode (M12) the demo's, with the way
+/// back to it (L3).
+fn banner(state: &AppState) -> String {
+    if state.demo.is_some() {
+        "<p class=\"demo\">Demo: made-up patients, made-up lab. <a href=\"/\">Back to the demo</a></p>".to_owned()
+    } else {
+        "<p class=\"demo\">Made-up demo: not a real patient</p>".to_owned()
+    }
+}
+
+/// The letter as a page, under `banner`, with the button that downloads it
+/// as a PDF.
+fn letter_page(banner: &str, letter: &Letter, token: &str) -> String {
     let mut rows = String::new();
     for row in &letter.rows {
         // Outside the range is said in words and set apart in style, never by colour alone.
@@ -183,7 +195,7 @@ fn letter_page(letter: &Letter, token: &str) -> String {
         ));
     }
     format!(
-        "<p class=\"demo\">Made-up demo: not a real patient</p>\n{}\n\
+        "{banner}\n{}\n\
          <h1>Your lab report</h1>\n<p class=\"who\">{} · {} · {}</p>\n<p class=\"made\">{}</p>\n\
          <table><thead><tr><th>Test</th><th>Your value</th><th>The lab's range</th><th>What it means</th></tr></thead>\n\
          <tbody>\n{rows}</tbody></table>\n\
@@ -264,6 +276,7 @@ const STYLE: &str = "@font-face{font-family:'Atkinson Hyperlegible Next';font-we
      main{max-width:48rem;margin:0 auto}\
      .demo,.letterhead{margin:0 calc(50% - 50vw);padding:.5rem calc(50vw - 50%)}\
      .demo{background:var(--tray);border-bottom:1px solid var(--line);font-size:.875rem;font-weight:700}\
+     .demo a{color:inherit;margin-left:.25rem;text-underline-offset:.2em}\
      .letterhead{display:flex;justify-content:space-between;align-items:baseline;gap:.25rem 1rem;flex-wrap:wrap;\
      margin-bottom:2rem;padding-top:1.25rem;padding-bottom:1.25rem;background:var(--ink);color:oklch(0.975 0.004 260)}\
      .letterhead strong{font-size:1.25rem}.letterhead span{color:oklch(0.78 0.015 260);font-size:.9375rem}\

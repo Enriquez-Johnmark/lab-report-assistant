@@ -200,3 +200,19 @@ pub async fn delivery_state(
         _ => "queued",
     }))
 }
+
+/// The report's latest delivery, whose link the notice carried; `None` if
+/// it was never delivered.
+pub async fn latest_delivery(
+    pool: &sqlx::PgPool,
+    clinic: crate::lab_reports::ClinicId,
+    report: crate::lab_reports::LabReportId,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "select id from deliveries where tenant_id = $1 and lab_report_id = $2 order by created_at desc limit 1",
+        clinic.as_uuid(),
+        report.as_uuid(),
+    )
+    .fetch_optional(pool)
+    .await
+}

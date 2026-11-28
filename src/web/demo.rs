@@ -8,7 +8,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
-use super::api::{ApiError, ApiJson};
+use super::api::{ApiError, ApiJson, ApiMember, ReportPath};
 use super::{AppState, session_cookie_header};
 use crate::demo::{Demo, DemoPerson, PHYSICIAN_NAME};
 
@@ -16,6 +16,7 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/demo", get(people))
         .route("/api/demo/enter", post(enter))
+        .route("/api/demo/lab-reports/{id}/patient-link", get(patient_link))
 }
 
 /// The demo, which these routes are only given in demo mode.
@@ -93,4 +94,40 @@ async fn enter(State(state): State<AppState>, ApiJson(request): ApiJson<EnterReq
     };
     let cookie = session_cookie_header(&state, &secret);
     Ok(([(header::SET_COOKIE, cookie)], Json(serde_json::json!({}))).into_response())
+}
+
+/// The patient's link to an approved report.
+#[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct PatientLink {
+    /// The signed link the notice carried.
+    pub url: String,
+}
+
+/// L3: the link that would otherwise only be in the emailed notice, for an
+/// approved report of the visitor's own clinic.
+async fn patient_link(
+    State(state): State<AppState>,
+    ApiMember(member): ApiMember,
+    ReportPath(id): ReportPath,
+) -> Result<Json<PatientLink>, ApiError> {
+    demo(&state)?;
+    let clinic = member.tenant;
+    state.reports.get(clinic, id).await.map_err(|err| match err {
+        crate::lab_reports::ImportError::NotFound => ApiError::NotFound,
+        other => ApiError::internal(other),
+    })?;
+    let not_yet = || {
+        ApiError::Refused(
+            StatusCode::CONFLICT,
+            "This report isn't approved and sent yet, so it has no patient's page.".into(),
+        )
+    };
+    state.reviews.current_approval(clinic, id).await?.ok_or_else(not_yet)?;
+    let delivery = crate::delivery::latest_delivery(&state.pool, clinic, id)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(not_yet)?;
+    let link = state.delivery.as_ref().ok_or_else(not_yet)?.link(delivery);
+    Ok(Json(PatientLink { url: link }))
 }
