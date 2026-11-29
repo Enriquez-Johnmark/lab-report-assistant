@@ -85,6 +85,8 @@ describe("DemoLogin", () => {
     expect(doctor).toHaveTextContent("Physician")
     expect(doctor).toHaveTextContent("dr.example@demo.example.test")
     expect(doctor).toHaveTextContent("made-up-data")
+    // A screen reader hears the email and the password as separate words.
+    expect(doctor).toHaveAccessibleDescription("dr.example@demo.example.test Password made-up-data")
     expect(
       screen.getByRole("button", { name: "Use the administrator's account" })
     ).toHaveTextContent("admin@demo.example.test")

@@ -178,7 +178,7 @@ function AccountButton({
     <button
       type="button"
       aria-label={label}
-      aria-describedby={details}
+      aria-describedby={`${details}-email ${details}-password`}
       onClick={() => onChoose(account)}
       data-chosen={chosen ? true : undefined}
       className="group flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors duration-150 outline-none hover:bg-muted focus-visible:relative focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset data-chosen:bg-muted sm:px-4"
@@ -196,9 +196,11 @@ function AccountButton({
             <span className="text-sm text-muted-foreground">{account.role}</span>
           ) : null}
         </span>
-        <span id={details} className="flex flex-col text-sm">
-          <span className="[overflow-wrap:anywhere]">{account.email}</span>
-          <span className="text-muted-foreground">
+        <span className="flex flex-col text-sm">
+          <span id={`${details}-email`} className="[overflow-wrap:anywhere]">
+            {account.email}
+          </span>
+          <span id={`${details}-password`} className="text-muted-foreground">
             Password <span className="text-foreground">{password}</span>
           </span>
         </span>
