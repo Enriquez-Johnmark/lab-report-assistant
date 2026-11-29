@@ -62,7 +62,6 @@ async fn l1_outside_demo_mode_the_demo_addresses_dont_exist_and_the_emailed_logi
     let normal = app(&pool, clock());
     for (method, path) in [
         ("GET", "/api/demo"),
-        ("POST", "/api/demo/enter"),
         ("POST", "/api/demo/login"),
         ("POST", "/api/demo/reset"),
         (
@@ -132,6 +131,16 @@ async fn l2_each_demo_account_logs_in_to_the_newest_demo_clinic_with_its_email_a
         ]
     );
     assert_eq!(info["password"], "made-up-data", "shown on the login page");
+    // The password is the only way in: there is no button that skips it.
+    let enter = call(
+        &app,
+        "POST",
+        "/api/demo/enter",
+        Some(json!({ "person": "physician" })),
+        None,
+    )
+    .await;
+    assert_eq!(enter.status, 404);
 
     clock.advance(time::Duration::minutes(10));
     demo.reset().await.unwrap();
@@ -215,14 +224,7 @@ async fn l3_an_approved_reports_patient_page_opens_from_the_physicians_pages_in_
     let clock = clock();
     let (app, _) = demo_app(&pool, clock.clone()).await;
     draft_now(&pool, clock.clone(), Fake(Ok)).await;
-    let entered = call(
-        &app,
-        "POST",
-        "/api/demo/enter",
-        Some(json!({ "person": "physician" })),
-        None,
-    )
-    .await;
+    let entered = demo_log_in(&app, "dr.example@demo.example.test", "made-up-data").await;
     let doctor = entered.cookie.unwrap();
     let listed = call(&app, "GET", "/api/lab-reports", None, Some(&doctor)).await;
     let waiting = listed.body[1]["id"].as_str().unwrap().to_owned();
@@ -257,14 +259,7 @@ async fn l3_an_approved_reports_patient_page_opens_from_the_physicians_pages_in_
 async fn l7_the_reset_button_refuses_within_the_cooldown_and_otherwise_gives_a_fresh_demo(pool: PgPool) {
     let clock = clock();
     let (app, _) = demo_app(&pool, clock.clone()).await;
-    let entered = call(
-        &app,
-        "POST",
-        "/api/demo/enter",
-        Some(json!({ "person": "physician" })),
-        None,
-    )
-    .await;
+    let entered = demo_log_in(&app, "dr.example@demo.example.test", "made-up-data").await;
     let old = entered.cookie.unwrap();
     let first = call(&app, "GET", "/api/me", None, Some(&old)).await.body;
 
@@ -281,14 +276,7 @@ async fn l7_the_reset_button_refuses_within_the_cooldown_and_otherwise_gives_a_f
     assert_eq!(reset.status, 200);
     // The visitor's cookie is cleared, so they enter the fresh demo.
     assert_eq!(reset.cookie.as_deref(), Some("lab_session="));
-    let entered = call(
-        &app,
-        "POST",
-        "/api/demo/enter",
-        Some(json!({ "person": "physician" })),
-        None,
-    )
-    .await;
+    let entered = demo_log_in(&app, "dr.example@demo.example.test", "made-up-data").await;
     let fresh = call(&app, "GET", "/api/me", None, entered.cookie.as_deref()).await;
     assert_eq!(fresh.status, 200);
     assert_ne!(

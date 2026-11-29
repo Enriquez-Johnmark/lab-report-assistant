@@ -82,9 +82,9 @@ async fn l8_serve_in_demo_mode_makes_the_first_demo_by_itself_and_answers_its_ad
     let mut entered = None;
     for _ in 0..150 {
         let answer = client
-            .post(format!("{base}/api/demo/enter"))
+            .post(format!("{base}/api/demo/login"))
             .header("origin", &base)
-            .json(&serde_json::json!({ "person": "physician" }))
+            .json(&serde_json::json!({ "email": "dr.example@demo.example.test", "password": "made-up-data" }))
             .send()
             .await;
         if let Ok(answer) = answer.as_ref()
