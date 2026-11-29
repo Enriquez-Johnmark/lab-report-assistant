@@ -6,6 +6,10 @@ import type { DemoPersonView } from "./DemoPersonView";
  */
 export type DemoInfo = { 
 /**
- * The people a visitor can enter as (L2).
+ * The demo accounts (L2).
  */
-people: Array<DemoPersonView>, };
+people: Array<DemoPersonView>, 
+/**
+ * Both accounts' password, shown to everyone: it opens made-up data.
+ */
+password: string, };

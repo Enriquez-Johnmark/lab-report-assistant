@@ -28,7 +28,7 @@ const rows: LabReportRow[] = [
   },
 ]
 
-const demo: DemoInfo = { people: [] }
+const demo: DemoInfo = { people: [], password: "made-up-data" }
 
 /** The queue as the physician, with the API stubbed; `answers` adds to it. */
 function show(answers: Record<string, unknown>) {

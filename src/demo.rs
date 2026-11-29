@@ -5,13 +5,17 @@
 //!   deletion, so the append-only audit log stays as it is (L6). The
 //!   one-click logins enter the newest.
 //! - Each demo clinic's two people share one session each, made at the
-//!   reset through the engine's own login; "Enter" hands it to every
-//!   visitor. It opens made-up data that the button gives anyone.
+//!   reset through the engine's own login; logging in with a demo account
+//!   (its fixed email and the demo password, both shown on the login page)
+//!   hands it to every visitor. It opens made-up data that the page gives
+//!   anyone.
 //! - `demo_clinics` is read before any clinic is known, like a login: the
 //!   one lookup here not scoped to a clinic.
 
 use std::sync::Arc;
 
+use secrecy::{ExposeSecret, SecretString};
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime, UtcOffset};
 
@@ -35,6 +39,17 @@ const CLINIC_NAME: &str = "Example Women's Health";
 /// The physician's name.
 pub const PHYSICIAN_NAME: &str = "Dr. Example";
 
+/// The physician's demo account: the address a visitor logs in with,
+/// whichever demo clinic is the newest.
+pub const PHYSICIAN_EMAIL: &str = "dr.example@demo.example.test";
+
+/// The administrator's demo account.
+pub const ADMINISTRATOR_EMAIL: &str = "admin@demo.example.test";
+
+/// The demo password unless `DEMO_PASSWORD` sets another. It only opens
+/// made-up data, and the login page shows it to everyone.
+pub const DEFAULT_PASSWORD: &str = "made-up-data";
+
 /// Held while a reset runs, so two resets never pass the checks together.
 const RESET_LOCK: i64 = 0x6c61_625f_6465_6d6f;
 
@@ -48,16 +63,20 @@ pub struct Settings {
     pub cooldown: Duration,
     /// The most live model drafts a day (L5).
     pub daily_drafts: i32,
+    /// The password of both demo accounts (L2). Not a secret, since the
+    /// login page shows it, but kept out of logs all the same.
+    pub password: SecretString,
 }
 
 impl Default for Settings {
-    /// No FHIR server, resets at most every 10 minutes, and 200 live drafts
-    /// a day.
+    /// No FHIR server, resets at most every 10 minutes, 200 live drafts a
+    /// day and the [`DEFAULT_PASSWORD`].
     fn default() -> Self {
         Self {
             fhir_server: None,
             cooldown: Duration::minutes(10),
             daily_drafts: 200,
+            password: DEFAULT_PASSWORD.into(),
         }
     }
 }
@@ -81,7 +100,8 @@ pub enum SettingsError {
 
 impl Settings {
     /// Demo mode's settings from the variables `var` finds: `DEMO_FHIR_URL`,
-    /// `DEMO_RESET_COOLDOWN_MINUTES` and `DEMO_DAILY_DRAFTS`. Refuses them
+    /// `DEMO_RESET_COOLDOWN_MINUTES`, `DEMO_DAILY_DRAFTS` and
+    /// `DEMO_PASSWORD`. Refuses them
     /// unless mail goes to Mailpit (`MAILPIT_URL`, as `serve` uses it) on
     /// this computer or beside it in Docker (a host name with no dots), or
     /// nowhere, and never to Resend (L4).
@@ -117,6 +137,9 @@ impl Settings {
         }
         if let Some(drafts) = number("DEMO_DAILY_DRAFTS")? {
             settings.daily_drafts = drafts;
+        }
+        if let Some(password) = set("DEMO_PASSWORD") {
+            settings.password = password.trim().into();
         }
         Ok(settings)
     }
@@ -223,6 +246,16 @@ pub enum DemoPerson {
     Administrator,
 }
 
+impl DemoPerson {
+    /// The address of their demo account.
+    pub fn email(self) -> &'static str {
+        match self {
+            Self::Physician => PHYSICIAN_EMAIL,
+            Self::Administrator => ADMINISTRATOR_EMAIL,
+        }
+    }
+}
+
 /// Why a demo step failed.
 #[derive(Debug, thiserror::Error)]
 pub enum DemoError {
@@ -326,6 +359,28 @@ impl Demo {
         Ok(Some(clinic))
     }
 
+    /// The password of both demo accounts, for the login page to show.
+    pub fn password(&self) -> &str {
+        self.settings.password.expose_secret()
+    }
+
+    /// The demo person whose account `email` and `password` log in to, if
+    /// any. The address is read as a visitor might type it (any case, spaces
+    /// around it). Every comparison is made, each in constant time, so the
+    /// answer takes as long whichever part is wrong; nothing is read from
+    /// the database, so a wrong guess costs nothing.
+    pub fn account(&self, email: &str, password: &str) -> Option<DemoPerson> {
+        let email = email.trim().to_ascii_lowercase();
+        let password_matches = same(password.as_bytes(), self.password().as_bytes());
+        let physician = same(email.as_bytes(), PHYSICIAN_EMAIL.as_bytes());
+        let administrator = same(email.as_bytes(), ADMINISTRATOR_EMAIL.as_bytes());
+        match (password_matches, physician, administrator) {
+            (true, true, _) => Some(DemoPerson::Physician),
+            (true, false, true) => Some(DemoPerson::Administrator),
+            _ => None,
+        }
+    }
+
     /// The shared session of `person` in the newest demo clinic, if there is one.
     pub async fn session(&self, person: DemoPerson) -> Result<Option<String>, DemoError> {
         let newest = sqlx::query!(
@@ -411,6 +466,14 @@ impl Demo {
         let token = token.ok_or_else(not_logged_in)?;
         logins.log_in(&token).await?.ok_or_else(not_logged_in)
     }
+}
+
+/// Whether `a` and `b` are the same, in time that doesn't depend on where
+/// they differ, nor on their lengths: their SHA-256 digests are compared
+/// byte by byte, every byte.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    let (a, b) = (Sha256::digest(a), Sha256::digest(b));
+    a.iter().zip(b.iter()).fold(0, |differ, (x, y)| differ | (x ^ y)) == 0
 }
 
 /// "7 minutes", rounded up, so the wait is never said to be shorter than it is.

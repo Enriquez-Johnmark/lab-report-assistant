@@ -17,6 +17,7 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/demo", get(people))
         .route("/api/demo/enter", post(enter))
+        .route("/api/demo/login", post(log_in))
         .route("/api/demo/reset", post(reset))
         .route("/api/demo/lab-reports/{id}/patient-link", get(patient_link))
 }
@@ -26,14 +27,18 @@ fn demo(state: &AppState) -> Result<&Demo, ApiError> {
     state.demo.as_ref().ok_or(ApiError::NotFound)
 }
 
-/// Someone a visitor can enter as, for the login page.
+/// A demo account a visitor can log in with, for the login page.
 #[derive(Debug, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct DemoPersonView {
-    /// Who, for "Enter".
+    /// Who.
     pub person: DemoPerson,
-    /// Their name.
-    pub name: &'static str,
+    /// Their role, as the page names it.
+    pub role: &'static str,
+    /// Their name; the administrator has none.
+    pub name: Option<&'static str>,
+    /// Their account's address.
+    pub email: &'static str,
     /// What they can do.
     pub does: &'static str,
 }
@@ -42,26 +47,69 @@ pub struct DemoPersonView {
 #[derive(Debug, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct DemoInfo {
-    /// The people a visitor can enter as (L2).
+    /// The demo accounts (L2).
     pub people: Vec<DemoPersonView>,
+    /// Both accounts' password, shown to everyone: it opens made-up data.
+    pub password: String,
 }
 
 async fn people(State(state): State<AppState>) -> Result<Json<DemoInfo>, ApiError> {
-    demo(&state)?;
+    let demo = demo(&state)?;
     Ok(Json(DemoInfo {
         people: vec![
             DemoPersonView {
                 person: DemoPerson::Physician,
-                name: PHYSICIAN_NAME,
+                role: "Physician",
+                name: Some(PHYSICIAN_NAME),
+                email: DemoPerson::Physician.email(),
                 does: "Reviews each draft beside the lab's values, then edits, approves or asks for a new one.",
             },
             DemoPersonView {
                 person: DemoPerson::Administrator,
-                name: "The administrator",
+                role: "Administrator",
+                name: None,
+                email: DemoPerson::Administrator.email(),
                 does: "Fetches lab reports from the clinic's FHIR server and reads the activity log; can't approve.",
             },
         ],
+        password: demo.password().to_owned(),
     }))
+}
+
+/// Logging in to the demo with a demo account.
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct DemoLoginRequest {
+    /// The account's address.
+    pub email: String,
+    /// The demo password.
+    pub password: String,
+}
+
+/// Leaves the password out, so it can never reach a log.
+impl std::fmt::Debug for DemoLoginRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DemoLoginRequest")
+            .field("email", &self.email)
+            .finish_non_exhaustive()
+    }
+}
+
+/// L2, L9: logs the visitor in to the newest demo clinic as the demo
+/// account `email` names, if `password` is the demo password, with no email.
+async fn log_in(
+    State(state): State<AppState>,
+    ApiJson(request): ApiJson<DemoLoginRequest>,
+) -> Result<Response, ApiError> {
+    let person = demo(&state)?
+        .account(&request.email, &request.password)
+        .ok_or_else(|| {
+            ApiError::Refused(
+                StatusCode::UNAUTHORIZED,
+                "That email and password don't match a demo account.".into(),
+            )
+        })?;
+    shared_session(&state, person).await
 }
 
 /// Entering the demo as one of its people.
@@ -75,10 +123,13 @@ pub struct EnterRequest {
 /// L2: logs the visitor in as `person` of the newest demo clinic, with no
 /// email: the shared session the reset made.
 async fn enter(State(state): State<AppState>, ApiJson(request): ApiJson<EnterRequest>) -> Result<Response, ApiError> {
-    let session = demo(&state)?
-        .session(request.person)
-        .await
-        .map_err(ApiError::internal)?;
+    shared_session(&state, request.person).await
+}
+
+/// Starts the visitor's session as `person` of the newest demo clinic: the
+/// shared session the reset made.
+async fn shared_session(state: &AppState, person: DemoPerson) -> Result<Response, ApiError> {
+    let session = demo(state)?.session(person).await.map_err(ApiError::internal)?;
     let live = match &session {
         Some(secret) => state
             .logins
@@ -94,7 +145,7 @@ async fn enter(State(state): State<AppState>, ApiJson(request): ApiJson<EnterReq
             "The demo is being set up. Try again in a minute.".into(),
         ));
     };
-    let cookie = session_cookie_header(&state, &secret);
+    let cookie = session_cookie_header(state, &secret);
     Ok(([(header::SET_COOKIE, cookie)], Json(serde_json::json!({}))).into_response())
 }
 

@@ -63,6 +63,7 @@ async fn l1_outside_demo_mode_the_demo_addresses_dont_exist_and_the_emailed_logi
     for (method, path) in [
         ("GET", "/api/demo"),
         ("POST", "/api/demo/enter"),
+        ("POST", "/api/demo/login"),
         ("POST", "/api/demo/reset"),
         (
             "GET",
@@ -100,21 +101,37 @@ async fn page_text(app: &axum::Router, path: &str) -> String {
     String::from_utf8(bytes.to_vec()).unwrap()
 }
 
+/// Logs in to the demo with `email` and `password`.
+async fn demo_log_in(app: &axum::Router, email: &str, password: &str) -> common::Answer {
+    let body = json!({ "email": email, "password": password });
+    call(app, "POST", "/api/demo/login", Some(body), None).await
+}
+
 #[sqlx::test(migrator = "lab_report_assistant::MIGRATOR")]
-async fn l2_each_enter_logs_in_to_the_newest_demo_clinic_with_no_email(pool: PgPool) {
+async fn l2_each_demo_account_logs_in_to_the_newest_demo_clinic_with_its_email_and_the_demo_password(pool: PgPool) {
     let clock = clock();
     let (app, demo) = demo_app(&pool, clock.clone()).await;
-    let people = call(&app, "GET", "/api/demo", None, None).await.body;
-    let listed: Vec<_> = people["people"]
+    let info = call(&app, "GET", "/api/demo", None, None).await.body;
+    let listed: Vec<_> = info["people"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|p| (p["person"].as_str().unwrap(), p["name"].as_str().unwrap()))
+        .map(|p| {
+            (
+                p["role"].as_str().unwrap(),
+                p["name"].as_str(),
+                p["email"].as_str().unwrap(),
+            )
+        })
         .collect();
     assert_eq!(
         listed,
-        [("physician", "Dr. Example"), ("administrator", "The administrator")]
+        [
+            ("Physician", Some("Dr. Example"), "dr.example@demo.example.test"),
+            ("Administrator", None, "admin@demo.example.test"),
+        ]
     );
+    assert_eq!(info["password"], "made-up-data", "shown on the login page");
 
     clock.advance(time::Duration::minutes(10));
     demo.reset().await.unwrap();
@@ -122,8 +139,12 @@ async fn l2_each_enter_logs_in_to_the_newest_demo_clinic_with_no_email(pool: PgP
         .fetch_one(&pool)
         .await
         .unwrap();
-    for (person, role) in [("physician", "physician"), ("administrator", "administrator")] {
-        let entered = call(&app, "POST", "/api/demo/enter", Some(json!({ "person": person })), None).await;
+    for (email, role) in [
+        ("dr.example@demo.example.test", "physician"),
+        // As a visitor might type it.
+        (" Admin@Demo.Example.Test ", "administrator"),
+    ] {
+        let entered = demo_log_in(&app, email, "made-up-data").await;
         assert_eq!(entered.status, 200);
         let cookie = entered.cookie.unwrap();
         let me = call(&app, "GET", "/api/me", None, Some(&cookie)).await.body;
@@ -139,7 +160,54 @@ async fn l2_each_enter_logs_in_to_the_newest_demo_clinic_with_no_email(pool: PgP
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(emails_after, emails_before, "entering sends no email");
+    assert_eq!(emails_after, emails_before, "logging in sends no email");
+}
+
+#[sqlx::test(migrator = "lab_report_assistant::MIGRATOR")]
+async fn l2_the_operator_sets_the_demo_password_which_the_login_page_shows_and_no_log_prints(pool: PgPool) {
+    let clock = clock();
+    let settings = Settings::from_env(|name| (name == "DEMO_PASSWORD").then(|| " bench-teal ".to_owned())).unwrap();
+    assert!(!format!("{settings:?}").contains("bench-teal"), "{settings:?}");
+    let demo = Demo::new(pool.clone(), clock.clone(), settings);
+    demo.reset().await.unwrap();
+    let app = router(AppState::new(pool.clone(), clock, BASE_URL).with_demo(demo));
+
+    let info = call(&app, "GET", "/api/demo", None, None).await.body;
+    assert_eq!(info["password"], "bench-teal");
+    let email = "dr.example@demo.example.test";
+    assert_eq!(demo_log_in(&app, email, "bench-teal").await.status, 200);
+    assert_eq!(demo_log_in(&app, email, "made-up-data").await.status, 401);
+}
+
+#[sqlx::test(migrator = "lab_report_assistant::MIGRATOR")]
+async fn l9_a_demo_login_that_doesnt_match_a_demo_account_is_refused_without_reading_the_database(pool: PgPool) {
+    let (app, demo) = demo_app(&pool, clock()).await;
+    // The newest clinic's own address for the physician isn't a demo account's.
+    let session = demo
+        .session(lab_report_assistant::demo::DemoPerson::Physician)
+        .await
+        .unwrap()
+        .unwrap();
+    let me = call(&app, "GET", "/api/me", None, Some(&format!("lab_session={session}"))).await;
+    let own = me.body["email"].as_str().unwrap().to_owned();
+    // A refusal costs nothing: it answers with the database gone.
+    pool.close().await;
+    for (email, password) in [
+        ("dr.example@demo.example.test", "wrong"),
+        ("dr.example@demo.example.test", ""),
+        ("dr.example@demo.example.test", "MADE-UP-DATA"),
+        ("someone@demo.example.test", "made-up-data"),
+        ("", "made-up-data"),
+        (own.as_str(), "made-up-data"),
+    ] {
+        let refused = demo_log_in(&app, email, password).await;
+        assert_eq!(refused.status, 401, "{email} {password}");
+        assert_eq!(
+            refused.body["message"],
+            "That email and password don't match a demo account."
+        );
+        assert!(refused.cookie.is_none());
+    }
 }
 
 #[sqlx::test(migrator = "lab_report_assistant::MIGRATOR")]
