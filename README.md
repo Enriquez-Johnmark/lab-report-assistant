@@ -2,7 +2,7 @@
 
 An AI assistant that turns a patient's lab results into a plain-language report a physician approves. Claude drafts it; code checks every number, unit and range against the lab data and refuses anything that reads as a diagnosis; the approved text is delivered once; every step is in an append-only audit log.
 
-**Status:** version 1 (M1–M6), version 2 (M7–M11) and the public demo (M12) done; all 57 acceptance criteria proven ([the evidence page](docs/evidence/m12.html)).
+**Status:** version 1 (M1–M6), version 2 (M7–M11) and the public demo (M12) done; all 58 acceptance criteria proven ([the evidence page](docs/evidence/m12.html)).
 
 ### Version 1
 
@@ -33,7 +33,7 @@ An AI assistant that turns a patient's lab results into a plain-language report 
 
 ### The public demo
 
-- **M12:** a demo mode anyone with the link can try ([below](#run-the-public-demo)): one-click logins for the physician and the administrator, the patient's page from an approved report, a banner on every page, Claude drafting live within a daily limit, and "Reset demo".
+- **M12:** a demo mode anyone with the link can try ([below](#run-the-public-demo)): demo accounts for the physician and the administrator, filled in with one click, the patient's page from an approved report, a banner on every page, Claude drafting live within a daily limit, and "Reset demo".
 
 ## See it
 
@@ -70,7 +70,7 @@ A two-minute walkthrough is in [`docs/showcase/walkthrough.mp4`](docs/showcase/w
 - **Every step is logged** in an append-only audit log the database refuses to change (`e1_*`, `e2_*`).
 - **Each clinic sees only its own data:** its lab reports, Sent list and activity, in the pages and the API; fetching for one clinic reads only its own FHIR server (`a4_*`, `j1_*`, `j2_*`). The demo runs two made-up clinics side by side.
 
-Each of the 57 acceptance criteria in [`docs/product/spec.md`](docs/product/spec.md) has tests named after it, and CI fails if a finished milestone's criterion has none passing ([the evidence pack](docs/evidence/m12.html)).
+Each of the 58 acceptance criteria in [`docs/product/spec.md`](docs/product/spec.md) has tests named after it, and CI fails if a finished milestone's criterion has none passing ([the evidence pack](docs/evidence/m12.html)).
 
 ## Try it
 
@@ -88,7 +88,7 @@ cargo nextest run --profile ci && cargo run -- evidence --commit "$(git rev-pars
 
 ## Run the public demo
 
-Demo mode (`DEMO_MODE=1`, off by default) is the app as a public demo: the login page offers the physician and the administrator with one click each and no email, an approved report offers "Open the patient's page (demo only)", and every page carries "Demo: made-up patients, made-up lab" with "Reset demo". Outside demo mode none of this exists.
+Demo mode (`DEMO_MODE=1`, off by default) is the app as a public demo: the login page has an email and password form and, beneath it, the two demo accounts, an approved report offers "Open the patient's page (demo only)", and every page after logging in carries "Demo: made-up patients, made-up lab" with "Reset demo". Outside demo mode none of this exists: the login is the emailed link, with no password field, and the demo's addresses answer 404.
 
 ```bash
 docker compose --profile fhir up -d && cp .env.example .env
@@ -98,6 +98,7 @@ DEMO_MODE=1 DEMO_FHIR_URL=http://localhost:8090/fhir WEB_DIR=web/dist cargo run 
 # http://127.0.0.1:3000: the first demo clinic is made at start-up, its reports drafted in the background
 ```
 
+- **Demo accounts:** the physician, Dr. Example (`dr.example@demo.example.test`), and the administrator (`admin@demo.example.test`), both with the password `made-up-data`. Each is a card on the login page that fills in the form; "Log in" enters the newest demo clinic, with no email. Set another password with `DEMO_PASSWORD`; the cards show whatever it is, since it opens only made-up data. A wrong pair is refused ("That email and password don't match a demo account.") after a constant-time check that reads nothing from the database, and the password is never logged.
 - **Claude drafts live** with the owner's key (`OWNER_ANTHROPIC_API_KEY`), Claude Sonnet as elsewhere, at most `DEMO_DAILY_DRAFTS` (200) live drafts a day (UTC). Past that a draft is Claude's recorded answer for the same report, or the template, and the review page says so. Each report still gets at most three model drafts. `serve --recorded` replays the recordings only, with no key and no cost. **Use a separate key for the demo, with a monthly spending limit set in the Anthropic Console**, so a public link can never run up the bill.
 - **Reset demo** makes a new demo clinic with the 30 reports, for everyone, at most once every `DEMO_RESET_COOLDOWN_MINUTES` (10); the demo also resets itself each day (UTC). Nothing is deleted, so the audit log stays append-only; old demo clinics stay in the database, being small.
 - **No real email:** demo mode refuses to start with `RESEND_API_KEY` set or a Mailpit (`MAILPIT_URL`) that isn't on this computer or beside it in Docker, and sends nothing to an address outside the reserved test domains.

@@ -77,7 +77,7 @@ Cloudflare makes the DNS records itself. johnmark.tech itself (the portfolio) is
 
 ## Check it
 
-Open each address on your phone and in a private browser window. Each shows "Demo: made-up patients…" and one-click buttons to enter. Try Reset demo once.
+Open each address on your phone and in a private browser window. Each shows how to try it; on Lab Report Assistant's login page, choose a demo account (it fills in the email and password), then "Log in", and the pages after it show "Demo: made-up patients…". Try Reset demo once.
 
 ## Everyday commands
 

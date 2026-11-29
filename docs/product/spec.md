@@ -1,6 +1,6 @@
 # Spec: Lab Report Assistant
 
-Decided round by round with the owner; the single source for spec decisions. The brief is `brief.md`. Status: **complete** (Rounds 1–3 decided 2026-11-10, with 38 acceptance criteria; version 2, Round 1, decided 2026-11-11, adding 11; the public demo, decided 2026-11-28, adding 8), with 57 acceptance criteria.
+Decided round by round with the owner; the single source for spec decisions. The brief is `brief.md`. Status: **complete** (Rounds 1–3 decided 2026-11-10, with 38 acceptance criteria; version 2, Round 1, decided 2026-11-11, adding 11; the public demo, decided 2026-11-28, adding 8; its demo accounts, decided 2026-11-29, adding 1), with 58 acceptance criteria.
 
 ## Words
 
