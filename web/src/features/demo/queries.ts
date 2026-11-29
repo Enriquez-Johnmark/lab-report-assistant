@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 
 import { api, ApiError } from "@/api/client"
 import type { DemoInfo } from "@/api/generated/DemoInfo"
-import type { DemoPerson } from "@/api/generated/DemoPerson"
+import type { DemoLoginRequest } from "@/api/generated/DemoLoginRequest"
 import type { PatientLink } from "@/api/generated/PatientLink"
 import { demoKeys } from "@/app/query-keys"
 
@@ -23,15 +23,16 @@ export function useDemo() {
   })
 }
 
-/** Enters the demo as one of its people, then opens the app afresh as them. */
-export function useEnterDemo() {
+/** Logs in to the demo with a demo account's email and the demo password,
+ *  then opens the app afresh as them. The API refuses any other pair. */
+export function useDemoLogin() {
   return useMutation({
-    mutationFn: (person: DemoPerson) => api("POST", "/api/demo/enter", { person }),
+    mutationFn: (account: DemoLoginRequest) => api("POST", "/api/demo/login", account),
     onSuccess: () => location.assign("/"),
   })
 }
 
-/** A fresh demo for everyone; the visitor then chooses who to enter as.
+/** A fresh demo for everyone; the visitor then chooses who to log in as.
  *  The API refuses within the cooldown, saying when the next is possible. */
 export function useResetDemo() {
   return useMutation({

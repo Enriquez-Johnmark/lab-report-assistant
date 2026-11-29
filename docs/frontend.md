@@ -22,6 +22,7 @@ The phlebotomy tray: specimen tubes colour-coded by their caps, and the lab's ra
 - **Hierarchy by space and rules, not boxes:** one sheet for a page's main work with its actions in a tray-tinted footer; everything else a plain section under a rule (`components/section.tsx`); no card inside a card.
 - **Status in words:** a small dot plus words (`components/status.tsx`).
 - **The checks and the decision, where they happen** (2026-11-28, `docs/ui-critique-2026-11-28.md`): a draft that passed says so at the top of the sheet, naming what code checked; a blocked one marks its failing rows in words; the approve button says what approving sends; an approved report says where its notice stands. In demo mode one line above the physician's queue says where to start.
+- **The demo's login page** (2026-11-29): one white sheet on the teal, the email and password form first with a full-width "Log in", and the demo accounts beneath it in the tray: one bordered list, each account a button showing its role, email and the demo password, with a stethoscope or clipboard mark. Choosing one fills the form, marks the account "Filled in" (its mark turns teal) and moves focus to "Log in"; it never logs in by itself. The demo banner is left to the pages after logging in.
 - **Browser surfaces:** a lavender-tinted text selection, a blue caret, ink checkboxes, quiet scrollbars; motion only for state, 150ms, and none under `prefers-reduced-motion`. Light only; there is no dark theme.
 
 Before writing or reviewing React, read the skills in `.claude/skills/`:
