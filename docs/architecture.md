@@ -92,3 +92,4 @@ One milestone at a time, test first, each criterion's test named by its ID.
 | M10 | PDF reports in the patient page's design | K1–K4 | done (2026-11-11) |
 | M11 | Version 2 showcase: README, screenshots, walkthrough video, portfolio page | none | done (2026-11-11) |
 | M12 | The public demo: demo mode, demo accounts, the banner, live Claude within a daily limit, Reset demo and the nightly reset | L1–L9 | done (2026-11-28; L2 amended and L9 added 2026-11-29) |
+| M13 | The demo's live flow: a reset with no model call, "Draft with Claude", "Bring in a new lab report", the steps as they happen, the per-visitor limit, one recorded example | L10–L14 | in progress |

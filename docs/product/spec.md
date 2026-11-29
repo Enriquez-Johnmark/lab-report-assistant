@@ -226,7 +226,7 @@ Decided with the owner on 2026-11-28: the app runs as a public demo that anyone 
 - **A banner on every page after logging in** (and on the patient's page): "Demo: made-up patients, made-up lab", with "Reset demo". The login page leaves it off (2026-11-29); its demo accounts say "Made-up clinic" instead.
 - **No real email:** demo mode refuses to start unless mail goes to Mailpit (or nowhere), and nothing is sent to an address outside the reserved test domains (`.test`, `.example`, `.invalid`, `example.com`).
 - **Live Claude, within a budget:** Claude Sonnet drafts with the owner's key, as before, at most `DEMO_DAILY_DRAFTS` (200) live drafts a day, counted from the Clock's day (UTC). Past that, a draft is Claude's recorded answer for the same request where one exists, else the template, and the review page says so. The limit of three model drafts per lab report stays. The owner also sets a monthly spending limit on a separate key in the Anthropic Console.
-- **Reset demo:** gives a fresh demo with the 30 made-up lab reports, drafted in the background. A reset is a **new demo clinic**, and the demo accounts log in to the newest; nothing is deleted, so the audit log and every other record stay append-only. Resets are at most one every `DEMO_RESET_COOLDOWN_MINUTES` (10) for everyone, and a refused one says when the next is possible. The demo also resets by itself once a day (UTC).
+- **Reset demo:** gives a fresh demo with the 30 made-up lab reports, which wait for a visitor to ask Claude (amended 2026-11-29, below). A reset is a **new demo clinic**, and the demo accounts log in to the newest; nothing is deleted, so the audit log and every other record stay append-only. Resets are at most one every `DEMO_RESET_COOLDOWN_MINUTES` (10) for everyone, and a refused one says when the next is possible. The demo also resets by itself once a day (UTC).
 - **Data:** the same 30 made-up lab reports, fetched from the demo's own FHIR server (`DEMO_FHIR_URL`, loaded with `load-made-up`), or from the built-in generator when that server can't be reached. No real data, ever.
 
 ### L. Public demo
@@ -236,7 +236,26 @@ Decided with the owner on 2026-11-28: the app runs as a public demo that anyone 
 - **L3** In demo mode an approved report's patient page can be opened from the physician's pages, only for the visitor's own clinic and never before approval; the patient's page shows the demo banner.
 - **L4** Demo mode refuses to start unless mail goes to Mailpit or nowhere, and sends nothing to an address outside the reserved test domains.
 - **L5** Live model drafts stop at the daily limit, counted from the Clock's day; past it a draft is the recorded answer where one exists, else the template, and the review page says so.
-- **L6** A reset makes a new demo clinic with the 30 made-up lab reports, drafted in the background, and the demo accounts log in to it; the old clinic and its audit log are left as they were.
+- **L6** A reset makes a new demo clinic with the 30 made-up lab reports, and the demo accounts log in to it; the old clinic and its audit log are left as they were. (Amended 2026-11-29; the reports were drafted in the background, and now wait for a visitor to ask, L10.)
 - **L7** A reset within the cooldown is refused, saying when the next is possible.
 - **L8** The demo resets by itself once a day by the Clock, and not again the same day.
 - **L9** A demo login whose email and password don't match a demo account is refused with "That email and password don't match a demo account.", compared in constant time and without reading the database. (Added 2026-11-29.)
+
+## The demo's live flow (2026-11-29)
+
+Decided with the owner on 2026-11-29 ("fresh data, then Claude drafts it, so that anyone who tries our demo sees the workflow working"): a visitor sees each step happen rather than finished drafts. Demo mode only; outside it nothing changes.
+
+- **A reset makes no model call.** The 30 made-up lab reports arrive as before, from the demo's FHIR server through the strict reader, but none is drafted. Each says **"Waiting for Claude"** in the list, and its page has the primary button **"Draft with Claude"**, which makes the live call. Only the first ask drafts: a second, even from another visitor at the same moment, makes no second call. Either demo account may ask; only the physician approves.
+- **One recorded example stays:** lab report 27, drafted at the reset from Claude's recorded answer (no live call), which the checks blocked for diagnosis wording ("ovarian reserve"). Its row and page say **"Recorded example"**, so the visitor sees the checks catch a bad draft.
+- **"Bring in a new lab report"** (both demo accounts, on the first page after logging in): the generator makes a new made-up patient's lab report, one of its five kinds with at least one value outside the lab's range, marked made up like the rest. It is posted to the demo's FHIR server, fetched from there through the clinic's FHIR fetch and the strict reader, and drafted live at once, so each visitor sees fresh data even when others have drafted everything. Without a FHIR server, or when it doesn't answer, the report comes straight from the generator, and the page says so.
+- **The steps, as they happen:** a report's page in demo mode lists the steps in plain words and marks the current one: received from the clinic's FHIR server, checked by code, Claude is drafting, draft checked by code, waiting for a physician's approval. The page asks the API again every two seconds while Claude drafts, then lands on the report ready for the decision.
+- **Limits:** the daily limit on live drafts stays (`DEMO_DAILY_DRAFTS`, 200, L5). Each visitor (a cookie of their own, since the demo accounts' sessions are shared) may ask for at most `DEMO_VISITOR_DRAFTS` (10) live drafts in `DEMO_VISITOR_WINDOW_MINUTES` (10): "Draft with Claude", "Bring in a new lab report" and "Ask for a new draft" each count. Past it: "You've used this demo's live drafts for now; try again in N minutes, or open a report someone already drafted."
+- **"Try this"** on the first page: "1. Bring in a new lab report and watch Claude draft it. 2. Review it beside the lab's values, then approve it (as Dr. Example)."
+
+### L. Public demo (continued)
+
+- **L10** A reset makes no model call: its lab reports wait for Claude, except one recorded example, Claude's recorded draft that the checks blocked, labelled "Recorded example"; outside a demo clinic an import is still drafted by itself (F3).
+- **L11** "Draft with Claude" drafts a waiting report live, once: a second ask, even from another visitor at the same moment, makes no second model call.
+- **L12** "Bring in a new lab report" makes a new made-up lab report with the generator, posts it to the demo's FHIR server, fetches it from there and drafts it live; without the server it comes from the generator.
+- **L13** One visitor's live drafts stop at the per-visitor limit, refused with when they can try again; other visitors are not held back.
+- **L14** In demo mode a report's page says which step it is at: waiting for Claude, Claude drafting, checked, or waiting for approval.
