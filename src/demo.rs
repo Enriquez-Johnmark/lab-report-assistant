@@ -20,7 +20,7 @@ use sqlx::PgPool;
 use time::{Duration, OffsetDateTime, UtcOffset};
 
 use crate::demo_data;
-use crate::engine::accounts::{AccountError, Accounts, LoginError, Logins};
+use crate::engine::accounts::{AccountError, Accounts, LoginError, Logins, Role, Session};
 use crate::engine::clock::Clock;
 use crate::engine::ids::{MessageId, TenantId};
 use crate::engine::mail::Email;
@@ -45,6 +45,10 @@ pub const PHYSICIAN_EMAIL: &str = "dr.example@demo.example.test";
 
 /// The administrator's demo account.
 pub const ADMINISTRATOR_EMAIL: &str = "admin@demo.example.test";
+
+/// What the pages call the administrator, who as the engine's account owner
+/// has no name of their own (L2).
+pub const ADMINISTRATOR_NAME: &str = "Administrator";
 
 /// The demo password unless `DEMO_PASSWORD` sets another. It only opens
 /// made-up data, and the login page shows it to everyone.
@@ -392,6 +396,21 @@ impl Demo {
             DemoPerson::Physician => row.physician_session,
             DemoPerson::Administrator => row.administrator_session,
         }))
+    }
+
+    /// The name the pages show for `who` if they are a demo clinic's
+    /// administrator, in place of that clinic's own address (L2).
+    pub async fn administrator_name(&self, who: &Session) -> Result<Option<&'static str>, DemoError> {
+        if who.role != Role::Owner {
+            return Ok(None);
+        }
+        let demo_clinic = sqlx::query_scalar!(
+            r#"select exists (select 1 from demo_clinics where tenant_id = $1) as "demo!""#,
+            who.tenant.as_uuid(),
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(demo_clinic.then_some(ADMINISTRATOR_NAME))
     }
 
     /// Whether `secret` is a demo person's shared session, which logging

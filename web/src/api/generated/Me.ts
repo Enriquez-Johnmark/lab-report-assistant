@@ -17,7 +17,8 @@ email: string,
  */
 role: string, 
 /**
- * A physician's name, e.g. "Dr. Example".
+ * A physician's name, e.g. "Dr. Example", or in demo mode the demo
+ * administrator's, "Administrator"; none for an administrator otherwise.
  */
 name: string | null, 
 /**

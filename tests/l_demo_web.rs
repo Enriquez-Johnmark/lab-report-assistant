@@ -9,7 +9,7 @@ mod common;
 use std::sync::Arc;
 
 use common::{BASE_URL, Fake, app, call, clock, draft_now, log_in, master};
-use lab_report_assistant::demo::{Demo, Settings};
+use lab_report_assistant::demo::{Demo, DemoPerson, Settings};
 use lab_report_assistant::engine::clock::FixedClock;
 use lab_report_assistant::review::Reviews;
 use lab_report_assistant::web::{AppState, router};
@@ -56,7 +56,7 @@ async fn demo_app(pool: &PgPool, clock: Arc<FixedClock>) -> (axum::Router, Demo)
 
 #[sqlx::test(migrator = "lab_report_assistant::MIGRATOR")]
 async fn l1_outside_demo_mode_the_demo_addresses_dont_exist_and_the_emailed_login_works(pool: PgPool) {
-    let (demo, _) = demo_app(&pool, clock()).await;
+    let (demo, people) = demo_app(&pool, clock()).await;
     assert_eq!(call(&demo, "GET", "/api/demo", None, None).await.status, 200);
 
     let normal = app(&pool, clock());
@@ -77,6 +77,12 @@ async fn l1_outside_demo_mode_the_demo_addresses_dont_exist_and_the_emailed_logi
     let cookie = log_in(&normal, &pool, "admin@example.test").await;
     let me = call(&normal, "GET", "/api/me", None, Some(&cookie)).await;
     assert_eq!(me.body["email"], "admin@example.test");
+    assert_eq!(me.body["name"], serde_json::Value::Null, "an administrator has no name");
+    // Nor does a demo clinic's administrator, outside demo mode.
+    let session = people.session(DemoPerson::Administrator).await.unwrap().unwrap();
+    let me = call(&normal, "GET", "/api/me", None, Some(&format!("lab_session={session}"))).await;
+    assert_eq!(me.body["role"], "administrator");
+    assert_eq!(me.body["name"], serde_json::Value::Null);
     // The patient's page, from the notice, has no demo banner.
     call(&normal, "POST", "/api/demo-data", None, Some(&cookie)).await;
     draft_now(&pool, clock(), Fake(Ok)).await;
@@ -148,16 +154,18 @@ async fn l2_each_demo_account_logs_in_to_the_newest_demo_clinic_with_its_email_a
         .fetch_one(&pool)
         .await
         .unwrap();
-    for (email, role) in [
-        ("dr.example@demo.example.test", "physician"),
+    for (email, role, name) in [
+        ("dr.example@demo.example.test", "physician", "Dr. Example"),
         // As a visitor might type it.
-        (" Admin@Demo.Example.Test ", "administrator"),
+        (" Admin@Demo.Example.Test ", "administrator", "Administrator"),
     ] {
         let entered = demo_log_in(&app, email, "made-up-data").await;
         assert_eq!(entered.status, 200);
         let cookie = entered.cookie.unwrap();
         let me = call(&app, "GET", "/api/me", None, Some(&cookie)).await.body;
         assert_eq!(me["role"], role);
+        // The header names them, never the demo clinic's own address.
+        assert_eq!(me["name"], name);
         // The newest clinic: its 30 reports, not the first clinic's too.
         let reports = call(&app, "GET", "/api/lab-reports", None, Some(&cookie)).await.body;
         assert_eq!(reports.as_array().unwrap().len(), 30);

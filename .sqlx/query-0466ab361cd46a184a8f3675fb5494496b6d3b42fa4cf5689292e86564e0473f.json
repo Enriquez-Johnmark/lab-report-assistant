@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select exists (select 1 from demo_clinics where tenant_id = $1) as \"demo!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "demo!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0466ab361cd46a184a8f3675fb5494496b6d3b42fa4cf5689292e86564e0473f"
+}

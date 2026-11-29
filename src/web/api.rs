@@ -273,7 +273,8 @@ pub struct Me {
     pub email: String,
     /// `physician`, `administrator` or `staff`.
     pub role: &'static str,
-    /// A physician's name, e.g. "Dr. Example".
+    /// A physician's name, e.g. "Dr. Example", or in demo mode the demo
+    /// administrator's, "Administrator"; none for an administrator otherwise.
     pub name: Option<String>,
     /// The clinic's FHIR server, if the operator has set one.
     pub fhir_server: Option<String>,
@@ -284,11 +285,20 @@ async fn me(State(state): State<AppState>, ApiMember(member): ApiMember) -> Resu
         .get(member.tenant)
         .await
         .map_err(ApiError::internal)?;
-    let name = state.reviews.physician_name(&member).await?;
-    let role = match (&name, member.role) {
+    let physician = state.reviews.physician_name(&member).await?;
+    let role = match (&physician, member.role) {
         (Some(_), _) => "physician",
         (None, Role::Owner) => "administrator",
         (None, Role::Staff) => "staff",
+    };
+    let name = match (physician, &state.demo) {
+        (Some(name), _) => Some(name),
+        (None, Some(demo)) => demo
+            .administrator_name(&member)
+            .await
+            .map_err(ApiError::internal)?
+            .map(str::to_owned),
+        (None, None) => None,
     };
     let fhir_server = FhirServers::new(state.pool.clone(), state.clock.clone())
         .get(member.tenant)

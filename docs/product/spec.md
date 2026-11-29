@@ -232,7 +232,7 @@ Decided with the owner on 2026-11-28: the app runs as a public demo that anyone 
 ### L. Public demo
 
 - **L1** Outside demo mode the demo's addresses don't exist (404), the patient's page has no demo banner, and the emailed-link login works as before.
-- **L2** In demo mode the login page lists the two demo accounts, the physician and the administrator, each with its email and the demo password (`DEMO_PASSWORD`); choosing one fills the form, and logging in with that pair enters the newest demo clinic with no email. (Amended 2026-11-29; it was one "Enter" button each.)
+- **L2** In demo mode the login page lists the two demo accounts, the physician and the administrator, each with its email and the demo password (`DEMO_PASSWORD`); choosing one fills the form, and logging in with that pair enters the newest demo clinic with no email, and the header names the person, "Dr. Example" or "Administrator", not the demo clinic's own address. (Amended 2026-11-29; it was one "Enter" button each, and the header showed the administrator's address.)
 - **L3** In demo mode an approved report's patient page can be opened from the physician's pages, only for the visitor's own clinic and never before approval; the patient's page shows the demo banner.
 - **L4** Demo mode refuses to start unless mail goes to Mailpit or nowhere, and sends nothing to an address outside the reserved test domains.
 - **L5** Live model drafts stop at the daily limit, counted from the Clock's day; past it a draft is the recorded answer where one exists, else the template, and the review page says so.
